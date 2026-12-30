@@ -7,7 +7,9 @@
 
 import type { FoeId } from '../data/foes';
 import { PROVINCE_COUNT } from '../data/provinces';
-import { needsTargetChoice, resolveCombat } from './combat';
+import { historicalAssaults } from './assaults';
+import { commandedReport, needsTargetChoice, resolveCombat } from './combat';
+import { abandon, bribe, bribesFor, closeDues, denounce, retreatsFrom, settlePacts, signTreaty, treatyError, type Treaty } from './diplomacy';
 import {
   applyRomanIncome,
   disbandTemporaryUnits,
@@ -17,8 +19,11 @@ import {
   runNonRomanIncome,
   type IncomeDecisions,
 } from './economy';
-import type { GameEvent } from './events';
+import type { BattleResult, ForcesSnapshot, GameEvent } from './events';
+import { recordConquests } from './conquest';
+import { freeProvinces, sallyError, sallyForces, standing } from './intercept';
 import { applyMoves, arriveForces, migrateArmies, migrateTribes, validateMoves, type MoveOrder } from './movement';
+import { fieldForces, isBattle } from './pacts';
 import { stateRng, type Rng } from './random';
 import {
   LAST_YEAR,
@@ -29,6 +34,7 @@ import {
   romanUnits,
   totalTribes,
   type GameState,
+  type Movers,
 } from './state';
 import { evaluateGame } from './victory';
 
@@ -44,6 +50,7 @@ export type PendingDecision =
   | { kind: 'income'; province: number }
   | { kind: 'movement'; province: number }
   | { kind: 'combatTarget'; province: number }
+  | { kind: 'battle'; province: number }
   | null;
 
 export function pendingDecision(s: GameState): PendingDecision {
@@ -53,7 +60,7 @@ export function pendingDecision(s: GameState): PendingDecision {
     case 'movement':
       return { kind: 'movement', province: s.province };
     case 'combat':
-      return { kind: 'combatTarget', province: s.province };
+      return { kind: s.commander ? 'battle' : 'combatTarget', province: s.province };
     case 'over':
       return null;
   }
@@ -87,6 +94,7 @@ export function submitIncome(s: GameState, d: IncomeDecisions, opts: EngineOptio
   const L = next.province;
   const tt = totalTribes(next.provinces[L]);
   applyRomanIncome(next, L, d, ev.value, events);
+  closeDues(next, L, events);
   runArmyEconomy(next, L, tt, events);
   growTribes(next.provinces[L], rng);
   next.province++;
@@ -113,6 +121,7 @@ export function submitMovement(s: GameState, orders: readonly MoveOrder[], opts:
 
 export function submitCombatTarget(s: GameState, target: FoeId, opts: EngineOptions = {}): StepResult {
   if (s.phase !== 'combat') return { ok: false, error: 'Not in the combat phase.' };
+  if (s.commander) return { ok: false, error: 'This battle is fought on the field.' };
   const next = cloneState(s);
   const rng = opts.rng ?? stateRng(next);
   const events: GameEvent[] = [];
@@ -123,6 +132,104 @@ export function submitCombatTarget(s: GameState, target: FoeId, opts: EngineOpti
   }
   next.province++;
   advance(next, rng, events);
+  return { ok: true, state: next, events };
+}
+
+/** Commander mode: the outcome of the battle the player has just fought. */
+export function submitBattle(s: GameState, after: ForcesSnapshot, result: BattleResult, opts: EngineOptions = {}): StepResult {
+  if (s.phase !== 'combat' || !s.commander) return { ok: false, error: 'No battle to fight.' };
+  const next = cloneState(s);
+  const rng = opts.rng ?? stateRng(next);
+  const L = next.province;
+  const wasRoman = isRoman(next.provinces[L]);
+  const events: GameEvent[] = [];
+  try {
+    events.push({ type: 'battle', report: commandedReport(next, L, fieldForces(next, L), after, result) });
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+  if (wasRoman && !isRoman(next.provinces[L])) events.push({ type: 'provinceLost', province: L });
+  rng.next(); // the battle seed comes from the generator: the next battle must differ
+  next.province++;
+  advance(next, rng, events);
+  return { ok: true, state: next, events };
+}
+
+/** Commander mode: the outcome of a battle in the open against peoples coming into a province still free of them. */
+export function submitIntercept(s: GameState, sent: Movers, after: ForcesSnapshot, result: BattleResult, opts: EngineOptions = {}): StepResult {
+  const error = sallyError(s, s.province, sent);
+  if (error) return { ok: false, error };
+  const next = cloneState(s);
+  const rng = opts.rng ?? stateRng(next);
+  const events: GameEvent[] = [];
+  const L = next.province, before = sallyForces(next, L, sent), left = standing(next, L, before, after);
+  try {
+    events.push({ type: 'battle', report: { ...commandedReport(next, L, before, after, result), intercept: true } });
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+  const roll = rng.next(); // drawn whatever happens, as in submitBattle
+  if (result === 'lost') {
+    const attack = roll < left;
+    events.push({ type: 'pursuit', province: L, left, attack });
+    if (attack) {
+      next.open = next.open?.filter((i) => i !== L); // no second battle in the open: the next one is at the fort
+      return { ok: true, state: next, events };
+    }
+  }
+  next.province++;
+  advance(next, rng, events);
+  return { ok: true, state: next, events };
+}
+
+/** Commander mode: a treaty with one of the peoples about to fight. With none left, the turn goes on. */
+export function submitTreaty(s: GameState, t: Treaty, opts: EngineOptions = {}): StepResult {
+  if (s.phase !== 'combat' || !s.commander) return { ok: false, error: 'No battle to fight.' };
+  const error = treatyError(s, s.province, t);
+  if (error) return { ok: false, error };
+  const next = cloneState(s);
+  const events: GameEvent[] = [];
+  signTreaty(next, next.province, t, events);
+  if (t.kind === 'partition') advance(next, opts.rng ?? stateRng(next), events); // the province is no longer Roman
+  else if (!isBattle(next, next.province)) {
+    next.province++;
+    advance(next, opts.rng ?? stateRng(next), events);
+  }
+  return { ok: true, state: next, events };
+}
+
+/** Commander mode: one or two coins for the general of a people about to fight; a die decides (event 'bribe'). */
+export function submitBribe(s: GameState, foe: FoeId, coins: number, opts: EngineOptions = {}): StepResult {
+  if (s.phase !== 'combat' || !s.commander) return { ok: false, error: 'No battle to fight.' };
+  const offer = bribesFor(s, s.province, foe).find((b) => b.coins === coins);
+  if (!offer) return { ok: false, error: 'They will not talk about that.' };
+  const next = cloneState(s);
+  const events: GameEvent[] = [];
+  bribe(next, next.province, foe, offer, events);
+  if (!isBattle(next, next.province)) {
+    next.province++;
+    advance(next, opts.rng ?? stateRng(next), events);
+  }
+  return { ok: true, state: next, events };
+}
+
+/** Commander mode, instead of a battle: the garrison leaves for a Roman province next door. */
+export function submitAbandon(s: GameState, to: number, opts: EngineOptions = {}): StepResult {
+  if (s.phase !== 'combat' || !s.commander) return { ok: false, error: 'No battle to fight.' };
+  if (!retreatsFrom(s, s.province).includes(to)) return { ok: false, error: 'No Roman province to fall back to.' };
+  const next = cloneState(s);
+  const events: GameEvent[] = [];
+  abandon(next, next.province, to, events);
+  advance(next, opts.rng ?? stateRng(next), events); // now a province without Romans, resolved like the others
+  return { ok: true, state: next, events };
+}
+
+/** Commander mode, income step: tears up a pact with a people of the current province. */
+export function submitDenounce(s: GameState, foe: FoeId): StepResult {
+  if (s.phase !== 'income' || !s.commander) return { ok: false, error: 'Not in the income phase.' };
+  const next = cloneState(s);
+  const events: GameEvent[] = [];
+  if (!denounce(next, next.province, foe, events)) return { ok: false, error: 'No pact with them.' };
   return { ok: true, state: next, events };
 }
 
@@ -148,6 +255,7 @@ function advance(s: GameState, rng: Rng, events: GameEvent[]): void {
     const p = s.provinces[L];
 
     if (s.phase === 'income') {
+      settlePacts(s, L, events);
       if (isRoman(p)) {
         disbandTemporaryUnits(p); // L1420, before the province is shown
         return;
@@ -157,30 +265,45 @@ function advance(s: GameState, rng: Rng, events: GameEvent[]): void {
       if (p.mob + p.cav + p.aux > 0) return;
       migrateTribes(s, L, rng, events);
     } else {
-      if (needsTargetChoice(p)) return;
-      combatStep(s, L, undefined, rng, events);
+      if (s.commander ? isBattle(s, L) : needsTargetChoice(p)) return;
+      // Commander mode: Romans among peoples at peace have nobody to fight.
+      if (!s.commander || romanUnits(p) === 0) combatStep(s, L, undefined, rng, events);
     }
     s.province++;
   }
 }
 
+/** Money transfers become savings of the destination. */
+function deliverMoney(s: GameState): void {
+  s.provinces.forEach((p, i) => {
+    p.savings += s.transfers[i];
+    s.transfers[i] = 0;
+  });
+}
+
 function endPhase(s: GameState, rng: Rng, events: GameEvent[]): void {
   s.province = 0;
   if (s.phase === 'income') {
-    // L230: money transfers become savings of the destination.
-    s.provinces.forEach((p, i) => {
-      p.savings += s.transfers[i];
-      s.transfers[i] = 0;
-    });
+    deliverMoney(s); // L230
     s.phase = 'movement';
+    if (s.commander) s.open = freeProvinces(s);
     events.push({ type: 'phase', phase: 'movement', year: s.year });
   } else if (s.phase === 'movement') {
     // L3100–L3210
     arriveForces(s, events);
+    historicalAssaults(s, rng, events);
     migrateArmies(s, rng, events);
     s.phase = 'combat';
     events.push({ type: 'phase', phase: 'combat', year: s.year });
   } else if (s.phase === 'combat') {
+    // Garrisons of the provinces abandoned this turn reach safety.
+    if (s.commander) {
+      arriveForces(s, events);
+      deliverMoney(s);
+    }
+    // A siege goes on next turn while both sides are still there.
+    if (s.sieges) s.sieges = s.sieges.filter((i) => isRoman(s.provinces[i]) && totalTribes(s.provinces[i]) + s.provinces[i].armenii + s.provinces[i].persii > 0);
+    recordConquests(s);
     // L270: early end when no Roman unit is left anywhere.
     const earlyEnd = s.provinces.every((p) => romanUnits(p) === 0);
     if (earlyEnd || s.year + YEAR_STEP > LAST_YEAR) {

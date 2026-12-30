@@ -5,6 +5,7 @@ import { TRIBE_COUNT } from '../data/foes';
 import { PROVINCES, isNeighbour } from '../data/provinces';
 import type { GameEvent } from './events';
 import type { Rng } from './random';
+import { garrison, withdraw } from './conquest';
 import { isRoman, type GameState, type Movers } from './state';
 
 export interface MoveOrder extends Movers {
@@ -45,6 +46,7 @@ export function applyMoves(s: GameState, from: number, orders: readonly MoveOrde
     s.moving[o.to].mob += o.mob;
     s.moving[o.to].cav += o.cav;
     s.moving[o.to].aux += o.aux;
+    if (s.commander && o.mob) ((s.marchFrom ??= {})[o.to] ??= []).push(from);
     events.push({ type: 'move', from, to: o.to, forces: { mob: o.mob, cav: o.cav, aux: o.aux } });
   }
 }
@@ -65,7 +67,7 @@ export function randomNeighbour(provinceId: number, rng: Rng): number {
  */
 export function migrateTribes(s: GameState, from: number, rng: Rng, events: GameEvent[]): void {
   const p = s.provinces[from];
-  if (isRoman(p)) return;
+  if (s.history || isRoman(p)) return; // historical games: assaults.ts
   for (let tribe = 0; tribe < TRIBE_COUNT; tribe++) {
     if (p.tribes[tribe] < 30) continue;
     const to = randomNeighbour(from, rng);
@@ -79,13 +81,22 @@ export function migrateTribes(s: GameState, from: number, rng: Rng, events: Game
 /** Forces in transit reach their destination (L3100–L3140). */
 export function arriveForces(s: GameState, events: GameEvent[]): void {
   s.provinces.forEach((p, i) => {
-    const wasRoman = isRoman(p);
+    const wasRoman = isRoman(p), fort = garrison(s, i);
     p.mob += s.moving[i].mob;
     p.cav += s.moving[i].cav;
     p.aux += s.moving[i].aux;
     s.moving[i] = { mob: 0, cav: 0, aux: 0 };
-    if (!wasRoman && isRoman(p)) events.push({ type: 'provinceGained', province: i });
+    const from = s.marchFrom?.[i] ?? [];
+    if (wasRoman && s.sieges?.includes(i)) (s.siegeFrom ??= {})[i] = [...(s.siegeFrom[i] ?? []), ...from];
+    if (wasRoman || !isRoman(p)) return;
+    events.push({ type: 'provinceGained', province: i });
+    if (s.commander) {
+      s.sieges = [...(s.sieges ?? []), i];
+      (s.siegeFrom ??= {})[i] = from;
+      withdraw(s, i, fort, events);
+    }
   });
+  delete s.marchFrom;
 }
 
 /**
@@ -93,6 +104,7 @@ export function arriveForces(s: GameState, events: GameEvent[]): void {
  * at least 2 armies sends one army to a random neighbour. Applied all at once.
  */
 export function migrateArmies(s: GameState, rng: Rng, events: GameEvent[]): void {
+  if (s.history) return; // assaults.ts
   const arriving = s.provinces.map(() => ({ armenii: 0, persii: 0 }));
   s.provinces.forEach((p, from) => {
     for (const empire of ['armenii', 'persii'] as const) {

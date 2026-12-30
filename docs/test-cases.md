@@ -2,7 +2,7 @@
 
 Ogni caso è calcolato a mano dalle routine originali (righe `Lnnnn` di FALROME) con le correzioni e le regole decise in [original-game-analysis.md §7.1](original-game-analysis.md).
 
-**Stato (Milestone 2):** tutti i casi sono automatizzati in `tests/`, con lo stesso identificativo nel nome del test (`TC-xx`): §A in `data.test.ts`, §B in `economy.test.ts` (TC-B10 anche in `engine.test.ts`), §C in `movement.test.ts`, §D in `combat.test.ts`, §E in `victory.test.ts` (TC-E5 in `engine.test.ts`), §F1 e §F3 in `engine.test.ts`. TC-F2 (battaglia classica e animata) arriverà con la Milestone 5.
+**Stato (Milestone 2):** tutti i casi sono automatizzati in `tests/`, con lo stesso identificativo nel nome del test (`TC-xx`): §A in `data.test.ts`, §B in `economy.test.ts` (TC-B10 anche in `engine.test.ts`), §C in `movement.test.ts`, §D in `combat.test.ts`, §E in `victory.test.ts` (TC-E5 in `engine.test.ts`), §F1 e §F3 in `engine.test.ts`. TC-F2 è coperto da `modernPlan.test.ts`.
 
 ## Convenzioni
 
@@ -170,5 +170,5 @@ Attacco: forza 10 × 0,1 = 1 → INT(0,5) = 0 eserciti eliminati. Contrattacco: 
 ## F. Determinismo e separazione
 
 **TC-F1** — Stessa seed + stesse decisioni → stato finale identico (serializzazione JSON uguale).
-**TC-F2** — Modalità battaglia classica e animata → stesso stato dopo ogni combattimento (Milestone 5).
+**TC-F2** — Modalità battaglia classica e animata → stesso stato dopo ogni combattimento. La presentazione non modifica lo stato (riceve solo il `BattleReport`); `modernPlan.test.ts` verifica su tutte le battaglie di tre partite che il copione animato parta dai numeri "prima", finisca esattamente sui numeri "dopo" del motore, non resusciti figure e mostri ogni riga del testo classico una volta.
 **TC-F3** — Salvataggio/caricamento a metà fase → la partita prosegue con lo stesso stato e la stessa sequenza RNG.

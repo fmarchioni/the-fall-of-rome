@@ -5,13 +5,28 @@
   "description": "Browser reconstruction of The Fall of Rome (Argus Press, C64 1984)",
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "vite-node tools/build-sprites.ts && tsc --noEmit && vite build",
+    "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "simulate": "vite-node tools/simulate.ts"
+    "simulate": "vite-node tools/simulate.ts",
+    "build:standalone": "npm run build && vite-node tools/build-standalone.ts",
+    "sprites": "vite-node tools/build-sprites.ts",
+    "aoe:atlanti": "vite-node tools/aoe/atlanti.ts",
+    "build:personale": "tsc --noEmit && vite-node tools/aoe/personale.ts",
+    "soldati": "vite-node tools/soldati/genera.ts",
+    "pedine": "vite-node tools/pedine.ts",
+    "mappa": "vite-node tools/mappa.ts",
+    "generali": "vite-node tools/generali.ts",
+    "senatori": "vite-node tools/senatori.ts",
+    "stemmi": "vite-node tools/ritaglia-stemmi.ts",
+    "fortezza": "vite-node tools/soldati/generaFortezza.ts"
   },
   "devDependencies": {
     "typescript": "^5.6.3",
+    "vite": "^5.4.21",
     "vitest": "^2.1.8"
   }
 }

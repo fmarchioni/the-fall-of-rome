@@ -1,0 +1,42 @@
+THE FALL OF ROME
+Gli ultimi anni dell'Impero d'Occidente, 395-450 d.C.
+=====================================================
+
+Genere:    strategia a turni
+Giocatori: 1
+Avvio:     apri fall-of-rome.html con un doppio clic (Chrome o Edge consigliati).
+           La cartella "fonts" deve restare accanto al file.
+
+IL GIOCO
+Guidate l'Impero romano mentre le tribu' del nord e gli imperi d'oriente
+premono sui confini. La partita dura 12 turni di cinque anni, dal 395 al 450.
+In ogni turno, provincia per provincia:
+
+1. Entrate e spese   incassate le entrate (le tribu' presenti le riducono),
+                     convertite legioni mobili in statiche, reclutate una
+                     legione, cavalleria e ausiliari, trasferite denaro.
+2. Movimento         spostate le forze mobili verso le province confinanti.
+3. Combattimento     scegliete quale nemico attaccare; poi tutti i nemici
+                     presenti contrattaccano.
+
+Alla fine il punteggio dipende dalle province ancora romane: dalla sconfitta
+strategica alla vittoria strategica.
+
+Nella pagina iniziale si sceglie la modalita' di gioco:
+- gioco classico: battaglie testuali, come sul Commodore 64;
+- gioco moderno: battaglie animate, con lancio di giavellotti e mischia.
+Regole e risultati sono gli stessi nei due casi.
+
+La partita si salva da sola nel browser: si riprende con "Continua partita".
+"Avvia gioco" ne comincia una nuova.
+
+NOTE
+Ricostruzione indipendente delle regole del gioco "The Fall of Rome"
+(Argus Press / Martin Edwardes, Commodore 64, 1984), a partire dal suo
+listato BASIC. Nome, testi e meccaniche originali appartengono ai rispettivi
+titolari dei diritti; la mappa e' ricostruita dalla grafica originale.
+Copia per uso personale: non pubblicarla online.
+
+Font "C64 Pro Mono" (c) Style - https://style64.org/c64-truetype
+Incluso senza modifiche nella cartella "fonts", alle condizioni di
+fonts\license.txt. Il gioco e' distribuito gratuitamente.

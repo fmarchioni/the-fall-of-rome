@@ -1,6 +1,7 @@
 // docs/test-cases.md §B
 import { describe, expect, it } from 'vitest';
 import {
+  COST,
   NO_INCOME_DECISIONS,
   evaluateIncome,
   growTribes,
@@ -9,6 +10,7 @@ import {
   type IncomeDecisions,
 } from '../src/core/economy';
 import type { GameEvent } from '../src/core/events';
+import { PROVINCES } from '../src/data/provinces';
 import { queueRng } from '../src/core/random';
 import { createInitialState } from '../src/core/state';
 import { EMPTY, P, stateWith, tribes } from './helpers';
@@ -42,7 +44,7 @@ describe('Income phase', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.afterUpkeep).toMatchObject({ money: 9, mob: 0, stat: 8 });
-    expect(r.value.afterLegion).toEqual({ money: 4, mob: 1 });
+    expect(r.value.afterLegion).toEqual({ money: 4, mob: 1, stat: 8 });
     expect(r.value.cavalryOffered).toBe(false);
     expect(r.value.auxiliaOffered).toBe(false);
     expect(r.value.savings).toBe(4);
@@ -75,6 +77,17 @@ describe('Income phase', () => {
     expect(r.ok && r.value.afterUpkeep).toEqual({ money: 0, mob: 0, stat: 3, disbandedMob: 4, disbandedStat: 2 });
   });
 
+  it('RULE R-30: a static legion is recruited without touching the mobile ones, one per turn', () => {
+    const s = createInitialState(1), L = PROVINCES.findIndex((x) => x.name === 'ITALIA');
+    Object.assign(s.provinces[L], { mob: 3, stat: 2, savings: 0 });
+    const r = evaluateIncome(s, L, { ...NO_INCOME_DECISIONS, recruitStatic: true }), base = evaluateIncome(s, L, NO_INCOME_DECISIONS);
+    expect(r.ok && base.ok).toBe(true);
+    if (!r.ok || !base.ok) return;
+    expect(r.value.afterLegion).toMatchObject({ mob: 3, stat: 3 });
+    expect(base.value.savings - r.value.savings).toBe(COST.staticLegion);
+    expect(COST.staticLegion).toBeLessThanOrEqual(COST.legion);
+  });
+
   it('TC-B6 cavalry and auxilia limits', () => {
     // Money 20 after upkeep with 6 mobiles: income 38 = 18 upkeep + 20.
     const s = stateWith({ [P.ITALIA]: { mob: 6, savings: 13 } }); // 25 + 13 = 38
@@ -87,7 +100,7 @@ describe('Income phase', () => {
     expect(ok.ok).toBe(true);
     if (!ok.ok) return;
     expect(ok.value.afterUpkeep.money).toBe(20);
-    expect(ok.value.afterLegion).toEqual({ money: 15, mob: 7 });
+    expect(ok.value.afterLegion).toEqual({ money: 15, mob: 7, stat: 0 });
     expect(ok.value.cavalryMax).toBe(2);
     expect(ok.value.auxiliaMax).toBe(2); // 7/2 = 3 by ratio, but only 7 money left -> 2
     expect(ok.value.savings).toBe(1);

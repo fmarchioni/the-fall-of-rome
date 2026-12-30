@@ -1,0 +1,30 @@
+THE FALL OF ROME - ricostruzione per browser
+============================================
+
+Ricostruzione del gioco strategico "The Fall of Rome"
+(Argus Press / Martin Edwardes, Commodore 64, 1984).
+
+
+COME SI GIOCA
+-------------
+1. Estrai lo zip in una cartella qualsiasi.
+2. Apri "fall-of-rome.html" con un doppio clic. Lascia la cartella
+   "fonts" accanto al file: contiene il carattere del gioco.
+   Funziona con Chrome, Edge e Firefox recenti, senza installare nulla
+   e senza connessione a internet.
+
+La partita si salva automaticamente nel browser di questa macchina.
+Per continuarla, riapri lo stesso file con lo stesso browser.
+I salvataggi non si trasferiscono copiando il file su un'altra macchina.
+
+Le regole sono consultabili nel gioco (pulsante "Regole").
+
+
+NOTE
+----
+- Nome, testi e meccaniche del gioco originale appartengono ai rispettivi
+  titolari dei diritti. La mappa e' ricostruita dalla grafica originale.
+  Questa copia e' destinata all'uso personale: non pubblicarla online.
+- Font "C64 Pro Mono" (c) Style - https://style64.org/c64-truetype
+  Incluso senza modifiche nella cartella "fonts", alle condizioni del
+  file fonts\license.txt. Il gioco e' distribuito gratuitamente.

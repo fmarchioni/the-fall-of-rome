@@ -2,13 +2,17 @@
 
 import { TRIBE_COUNT } from '../data/foes';
 import { PROVINCES, isNeighbour } from '../data/provinces';
+import { conquestAt } from './conquest';
 import type { GameEvent } from './events';
+import { duesOf, federateAuxilia } from './pacts';
 import type { Rng } from './random';
 import { isRoman, totalTribes, type GameState, type ProvinceState } from './state';
 
 export const COST = {
   legion: 5,
   legionUpkeep: 3,
+  /** RULE R-30: a static legion recruited directly (the original only converted mobile ones). */
+  staticLegion: 4,
   convert: 2,
   staticUpkeep: 1,
   cavalry: 4,
@@ -20,6 +24,8 @@ export const COST = {
 export interface IncomeDecisions {
   convert: number;
   recruitLegion: boolean;
+  /** RULE R-30: one new static legion, besides the mobile one. */
+  recruitStatic?: boolean;
   cavalry: number;
   auxilia: number;
   transfers: { to: number; amount: number }[];
@@ -41,7 +47,8 @@ export interface IncomeEvaluation {
   /** After conversion and automatic upkeep (L1510–L1535). */
   afterUpkeep: { money: number; mob: number; stat: number; disbandedMob: number; disbandedStat: number };
   legionOffered: boolean;
-  afterLegion: { money: number; mob: number };
+  afterLegion: { money: number; mob: number; stat: number };
+  staticOffered: boolean;
   cavalryOffered: boolean;
   cavalryMax: number;
   auxiliaOffered: boolean;
@@ -53,12 +60,15 @@ export interface IncomeEvaluation {
 
 export type Evaluated<T> = { ok: true; value: T } | { ok: false; error: string };
 
+/** RULE R-33: in historical games the poorest conquests yield less than they cost to hold. */
+export const baseIncome = (provinceId: number, history = false): number => (history ? conquestAt(provinceId)?.land?.income : undefined) ?? PROVINCES[provinceId].income;
+
 /** Roman share of the income (L1450–L1465), before adding savings. */
-export function romanIncome(p: ProvinceState, provinceId: number): number {
+export function romanIncome(p: ProvinceState, provinceId: number, history = false): number {
   const tt = totalTribes(p);
   const legions = p.mob + p.stat;
   const share = Math.floor(
-    ((PROVINCES[provinceId].income - tt / 5) * legions) / (legions + p.armenii + p.persii),
+    ((baseIncome(provinceId, history) - tt / 5) * legions) / (legions + p.armenii + p.persii),
   );
   return Math.max(0, share);
 }
@@ -78,7 +88,7 @@ export function evaluateIncome(
     return { ok: false, error: 'Quantities must be whole numbers ≥ 0.' };
   }
 
-  let ix = romanIncome(p, provinceId) + p.savings;
+  let ix = romanIncome(p, provinceId, s.history) + p.savings - duesOf(s, provinceId);
   const money = ix;
   let mob = p.mob;
   let stat = p.stat;
@@ -117,7 +127,15 @@ export function evaluateIncome(
     ix -= COST.legion;
     mob += 1;
   }
-  const afterLegion = { money: ix, mob };
+
+  // RULE R-30: one new static legion a turn, that takes no mobile one away.
+  const staticOffered = ix >= COST.staticLegion;
+  if (d.recruitStatic) {
+    if (!staticOffered) return { ok: false, error: 'THERE IS NOT ENOUGH MONEY FOR THAT.' };
+    ix -= COST.staticLegion;
+    stat += 1;
+  }
+  const afterLegion = { money: ix, mob, stat };
 
   // Cavalry (L1570): offered with money >= 4 and more than 2 mobile legions; 1 per 3.
   const cavalryOffered = ix >= COST.cavalry && mob > 2;
@@ -161,6 +179,7 @@ export function evaluateIncome(
       afterUpkeep,
       legionOffered,
       afterLegion,
+      staticOffered,
       cavalryOffered,
       cavalryMax,
       auxiliaOffered,
@@ -186,7 +205,7 @@ export function applyRomanIncome(
   events: GameEvent[],
 ): void {
   const p = s.provinces[provinceId];
-  events.push({ type: 'income', province: provinceId, amount: ev.money - p.savings, savings: ev.savings });
+  events.push({ type: 'income', province: provinceId, amount: ev.money - p.savings + duesOf(s, provinceId), savings: ev.savings });
   if (d.convert > 0) events.push({ type: 'convert', province: provinceId, count: d.convert });
   if (ev.afterUpkeep.disbandedStat > 0) {
     events.push({ type: 'disband', province: provinceId, unit: 'stat', count: ev.afterUpkeep.disbandedStat });
@@ -195,6 +214,7 @@ export function applyRomanIncome(
     events.push({ type: 'disband', province: provinceId, unit: 'mob', count: ev.afterUpkeep.disbandedMob });
   }
   if (d.recruitLegion) events.push({ type: 'recruit', province: provinceId, unit: 'mob', count: 1 });
+  if (d.recruitStatic) events.push({ type: 'recruit', province: provinceId, unit: 'stat', count: 1 });
   if (d.cavalry > 0) events.push({ type: 'recruit', province: provinceId, unit: 'cav', count: d.cavalry });
   if (d.auxilia > 0) events.push({ type: 'recruit', province: provinceId, unit: 'aux', count: d.auxilia });
   for (const t of d.transfers) {
@@ -202,9 +222,9 @@ export function applyRomanIncome(
     events.push({ type: 'transfer', from: provinceId, to: t.to, amount: t.amount });
   }
   p.mob = ev.afterLegion.mob;
-  p.stat = ev.afterUpkeep.stat;
+  p.stat = ev.afterLegion.stat;
   p.cav = d.cavalry;
-  p.aux = d.auxilia;
+  p.aux = d.auxilia + federateAuxilia(s, provinceId);
   p.savings = ev.savings;
   if (!isRoman(p)) events.push({ type: 'provinceLost', province: provinceId });
 }

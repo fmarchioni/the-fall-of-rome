@@ -21,7 +21,7 @@ Una provincia è **romana** finché contiene almeno una legione (mobile o static
 | Unità | Reclutamento | Mantenimento | Limiti | Attacco | Note |
 |---|---|---|---|---|---|
 | Legione mobile | 5 | 3 per turno | massimo **1** nuova per provincia per turno | 5 | Forza principale; si muove |
-| Legione statica | conversione: servono 2 di denaro per legione convertita | 1 per turno | non si muove mai | 0 (non attacca) | Difende e tiene la provincia a basso costo |
+| Legione statica | 4 (nuova), oppure 2 per convertire una mobile | 1 per turno | massimo **1** nuova per provincia per turno; non si muove mai | 0 (non attacca) | Difende e tiene la provincia a basso costo |
 | Cavalleria | 4 | — | 1 ogni 3 legioni mobili; offerta solo con almeno 3 mobili | **10** (doppia) | Sciolta all'inizio del turno successivo |
 | Ausiliari | 3 | — | 1 ogni 2 legioni mobili; offerti solo con almeno 2 mobili | 5 | Sciolti all'inizio del turno successivo |
 
@@ -35,6 +35,7 @@ In ogni provincia romana, in questo ordine:
 2. **Conversione** (facoltativa) di legioni mobili in statiche.
 3. **Mantenimento automatico**: prima le statiche (1 ciascuna), poi le mobili (3 ciascuna). **Se il denaro non basta, le legioni in eccesso vengono sciolte** (prima le statiche non pagate, poi le mobili). Gli scioglimenti compaiono nel registro.
 4. **Nuova legione mobile** (se hai almeno 5): sì/no, massimo una.
+   **Nuova legione statica** (se restano almeno 4): sì/no, massimo una. Non toglie legioni mobili (regola R-30, aggiunta rispetto all'originale).
 5. **Cavalleria** e **ausiliari**, nei limiti indicati sopra.
 6. **Trasferimento di denaro** verso una provincia confinante **romana**. Il denaro arriva subito, ma potrà essere speso solo **dal turno successivo**.
 7. Il denaro non speso resta come **risparmio** nella provincia. **Se la provincia cade, il risparmio è perso.**
@@ -43,12 +44,38 @@ Nel primo turno il mantenimento assorbe quasi tutta l'entrata: per reclutare dev
 
 ## Fase movimento
 
-- Puoi spostare legioni mobili, cavalleria e ausiliari verso **una provincia confinante**, anche nemica. Entrare con legioni in una provincia barbarica la rende romana.
+- Puoi spostare legioni mobili, cavalleria e ausiliari verso **una provincia confinante**, anche nemica. Entrare con legioni in una provincia barbarica la rende romana. In modalità Comandante i barbari ti aspettano chiusi in un fortino (R-31).
 - Le legioni statiche non si muovono.
 - Le forze arrivano a destinazione all'inizio della fase di combattimento: **non puoi spostare due volte** le stesse forze nello stesso turno.
 - Dopo che hai gestito una provincia, i barbari di quella provincia possono migrare (vedi *Nemici*).
 
 ## Fase combattimento
+
+**Intercettare in campo aperto** (solo Comandante, R-32). Se all'inizio della fase movimento una provincia romana non ha nemici in guerra, chi ci arriva in quel turno può essere affrontato fuori dal forte:
+
+- scegli quante mobili, cavalleria e ausiliari mandare; le statiche restano nel forte e, se non ce ne sono, resta una mobile;
+- prima puoi trattare, con le stesse proposte che avresti nel forte;
+- fuori trovi tanti nemici quanti ne avresti sotto le mura, ma senza mura: servono circa 1,5 volte le loro forze per vincere una volta su due;
+- se vinci la provincia resta libera; se perdi o cala la notte resta romana ma contesa;
+- dopo una sconfitta i nemici possono attaccare il forte nello stesso turno: se hanno ancora il 50% delle forze lo fanno una volta su due, col 80% quattro su cinque, e così via. Dopo un pareggio si fermano;
+- finché la provincia è contesa puoi solo difenderla. I popoli in pace con te non la rendono contesa.
+
+**Nuove conquiste** (solo Comandante, R-33). Sette terre dei barbari si possono prendere davvero:
+
+| Terra | Difficoltà | Nel forte restano | Entrata | Finché la tieni ferma | Contro |
+|---|---|---|---|---|---|
+| Bosporus | 1 | 7 tribù | 10 | Ostrogoti, Unni | Thracia, Pontus, Asia |
+| Helvetia | 2 | 11 tribù | 10 | Alemanni, Burgundi, Vandali | Gallia, Illyria |
+| Armenia | 3 | 5 eserciti | 20 | Persiani, Armeni | Orientis, Pontus |
+| Moesia | 3 | 15 tribù | 10 | Visigoti, Unni | Thracia, Macedonia, Dacia |
+| Caledonia | 3 | 5 tribù | 4 | Picti | Britannia |
+| Frisia | 3 | 11 tribù | 5 | Sassoni | Britannia, Gallia |
+| Hibernia | 3 | 5 tribù | 4 | Scoti | Britannia |
+
+- Quando arrivi, il resto del popolo si ritira oltre confine: da lì continua a razziare e ogni tanto prova a riprendersi la terra. Se la perdi, torna a casa.
+- Le orde già dentro l'impero non passano di lì: la terra ferma solo chi arriva da fuori.
+- Le nuove terre non aggiungono anni alla caduta dell'impero: aiutano perché proteggono le province dietro.
+- Le altre sei terre (Moravia, Arabia, Phazania, Persia, Germania, Sarmatia) le difende tutto il popolo.
 
 In ogni provincia in cui hai legioni mobili, cavalleria o ausiliari:
 

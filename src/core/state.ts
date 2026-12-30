@@ -4,6 +4,7 @@
 //   A(c,0..3) -> armeniiMoney, armenii, persiiMoney, persii
 
 import { INITIAL_ARMIES, INITIAL_TRIBES, TRIBE_COUNT, type Empire } from '../data/foes';
+import type { Pact } from './pacts';
 import { INITIAL_ROMAN_PROVINCES, PROVINCE_COUNT, PROVINCES } from '../data/provinces';
 
 export interface ProvinceState {
@@ -28,7 +29,20 @@ export interface Movers {
   aux: number;
 }
 
+/** Estimated end of the empire (durata-impero.md). */
+export interface Fall {
+  year: number;
+  /** Years after 450. */
+  remaining: number;
+  /** Against the real 476. */
+  delta: number;
+  /** Provinces that moved the date, with the years gained (> 0) or lost (< 0). */
+  factors: { province: number; years: number }[];
+}
+
 export interface GameResult {
+  /** Absent in games finished before it existed. */
+  fall?: Fall;
   score: number;
   outcome: Outcome;
   fullyRoman: number[];
@@ -54,6 +68,29 @@ export interface GameState {
   /** S(c,0..2) during movement: forces in transit, credited at the start of combat. */
   moving: Movers[];
   rngState: number;
+  /** Commander mode: the engine stops at every battle and takes its outcome from the field. */
+  commander?: boolean;
+  /** Historical calibration (data/history.ts): new commander games. Older saves go on without it. */
+  history?: boolean;
+  /** Commander mode: pacts with the peoples in the provinces (pacts.ts). */
+  pacts?: Pact[];
+  /** Commander mode: provinces the Romans have entered from outside and not yet taken: their peoples hold a fort there. */
+  sieges?: number[];
+  /** Commander mode: where the legions of each siege came from (by province), and those marching this turn: tells who leads. */
+  siegeFrom?: Record<number, number[]>;
+  marchFrom?: Record<number, number[]>;
+  /** Commander mode: Roman provinces with no people at war inside when this turn's movement began: newcomers can be met in the open (intercept.ts). */
+  open?: number[];
+  /** Historical games: barbarian lands whose people withdrew before the legions (conquest.ts). */
+  displaced?: number[];
+  /** Historical games: barbarian lands held by Rome, first and last year of each time. */
+  conquests?: { province: number; from: number; to: number }[];
+  /** Last year the Huns were hired against another people: one army a turn, for the whole empire. */
+  hunsHired?: number;
+  /** The Visigothic marriage happens once per game. */
+  married?: boolean;
+  /** Separate generator for the talks. */
+  envoyRng?: number;
   result?: GameResult;
 }
 
@@ -112,6 +149,11 @@ export function cloneState(s: GameState): GameState {
 /** L2250: a province is Roman while it holds at least one legion (mobile or static). */
 export function isRoman(p: ProvinceState): boolean {
   return p.mob + p.stat > 0;
+}
+
+/** The Romans are outside the enemy's fort: they came from another province, and have no garrison (static legions) of their own here. */
+export function besieging(s: GameState, province: number): boolean {
+  return !!s.sieges?.includes(province) && s.provinces[province].stat === 0;
 }
 
 export function romanUnits(p: ProvinceState): number {

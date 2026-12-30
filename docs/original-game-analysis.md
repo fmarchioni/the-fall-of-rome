@@ -377,6 +377,10 @@ Nuove voci della tabella regole:
 | ID | Regola | Fonte | Stato |
 |---|---|---|---|
 | R-28 | Assalto persiano (vedi sopra) | Derivata da B-01 (L3680–L3720, L3900) | DECISIONE DI DESIGN (comportamento originale emergente, formalizzato) |
+| R-30 | Ogni provincia può reclutare anche una legione statica per turno (4 monete), senza toglierla alle mobili. La conversione da mobile a statica (2 monete, L2410 circa) resta come comando a parte. Nell'originale le statiche nascono solo per conversione | Richiesta dell'utente, 30 dicembre 2026 | DECISIONE DI DESIGN (tutte le modalità) |
+| R-31 | Modalità Comandante: chi entra da fuori in una provincia non romana trova i nemici chiusi in un fortino, finché non li vince o non ha lì una legione statica (`besieging` in src/core/state.ts) | Richiesta dell'utente, 30 dicembre 2026 | DECISIONE DI DESIGN |
+| R-32 | Modalità Comandante: chi sta per entrare in una provincia romana senza nemici in guerra può essere affrontato in campo aperto (`src/core/intercept.ts`). Escono solo mobili, cavalleria e ausiliari; resta di guardia almeno una legione. Una sconfitta o un pareggio non fanno perdere la provincia, ma i nemici entrano: da allora ci si può solo difendere. Dopo una sconfitta (non un pareggio) i nemici attaccano il forte nello stesso turno con probabilità pari alla parte delle loro forze ancora in piedi. Nell'originale non esiste | Richiesta dell'utente, 30 dicembre 2026 | DECISIONE DI DESIGN |
+| R-33 | Partite storiche: Bosporus, Helvetia, Armenia, Moesia, Caledonia, Frisia e Hibernia si possono conquistare (`src/data/conquests.ts`, `src/core/conquest.ts`). All'arrivo delle legioni il popolo lascia una guarnigione e si ritira oltre confine; finché Roma tiene la terra, le orde che vengono da lì la colpiscono al posto delle province dietro; chi è stato cacciato prova a tornare. Le tre terre del nord rendono 4-5 invece di 10 | Richiesta dell'utente, 30 dicembre 2026, da `docs/nuove-conquiste.md` | DECISIONE DI DESIGN |
 | R-29 | Logoramento: ogni contrattacco elimina almeno 1 unità romana | Derivata da L3900–L3960 | DECISIONE DI DESIGN |
 
 ---
@@ -408,6 +412,19 @@ Osservazioni:
 - L'Occidente cade sempre e l'Egitto quasi mai. Il comportamento è coerente con il consiglio originale ("i Romani trovarono quasi impossibile proteggere le province dell'Occidente").
 - **Il gioco ricostruito è molto difficile.** Una tribù vale 1 punto di vita e fino a ½ punto d'attacco; una legione infligge in media 2,5 danni per turno ma muore ogni 2 punti subiti. Per esempio, 60 tribù in una provincia eliminano in media circa 7 unità romane per turno. Questo deriva direttamente dalle righe L3500–L3790, non dalle correzioni.
 - **DA VERIFICARE**: non avendo l'originale, non è possibile confermare che la difficoltà percepita coincida. Le strategie simulate sono volutamente ingenue: uno strumento di strategia migliore (concentrare le forze, abbandonare l'Occidente) è previsto nella verifica di fedeltà (M4).
+
+## 8ter. Mappa ricostruita (Milestone 3)
+
+- **Calibrazione** sullo screenshot 1029×697: 1 pixel C64 = 4×4 pixel dello screenshot. Il pixel C64 (X,Y) è centrato in (−143,5 + 4X + 2, 16,5 + 4Y + 2). Verificata su due riferimenti indipendenti: il marker dell'Italia nella cella di testo (16,8) di L9020, e la scritta "THE YEAR IS" alla colonna 12, riga 18 di L1900. La zona visibile della mappa va dalla colonna C64 40 alla 287 e dalla riga 0 alla 138.
+- **Procedura** (`tools/build-map.ts`):
+  1. classificazione terra/mare di ogni pixel C64;
+  2. componenti connesse della terra, separate dalle linee di confine di 1 pixel;
+  3. ogni marker di L9020–9030 rivendica la componente che copre di più la sua cella 8×8;
+  4. le componenti con più marker vengono divise per vicinanza;
+  5. le isolette senza marker vanno alla provincia più vicina;
+  6. le linee di confine vengono restituite alla terra.
+- **Riscontri**: 9 collegamenti del gioco non hanno contatto via terra sulla mappa (Italia–Africa, Gallia–Britannia, Britannia–Frisia, Britannia–Hibernia, Hispania–Africa, Asia–Macedonia, Hibernia–Caledonia, Germania–Sarmatia, Bosporus–Sarmatia). Sono collegamenti marittimi o attraverso terre neutre, disegnati come rotte tratteggiate. Un solo contatto sulla mappa non è un collegamento di gioco (Aegyptus–Arabia): è solo grafico. Confini deboli divisi per vicinanza: Thracia/Macedonia e Frisia/Helvetia.
+- **Diritti**: la griglia deriva dalla bitmap originale (file EUROPA) → vedi README, sezione Copyright.
 
 ## 9. Prossimi passi (resto della Milestone 1)
 

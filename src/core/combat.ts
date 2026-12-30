@@ -1,9 +1,10 @@
 // Combat phase for one province (FALROME L3500–L3820, L3900–L3980, L4100–L4150).
-// This is the only authority on battle outcomes: classic and animated battle
-// views both render the BattleReport produced here.
+// Authority on battle outcomes in the classic and modern modes: both views render
+// the BattleReport produced here. In commander mode the player fights the battle
+// (src/battaglia) and commandedReport applies the outcome instead.
 
 import { TRIBE_COUNT, type Empire, type FoeId } from '../data/foes';
-import type { BattleReport, CounterAttack, CounterAttackWave, ForcesSnapshot, UnitCounts } from './events';
+import type { BattleReport, BattleResult, CounterAttack, CounterAttackWave, ForcesSnapshot, UnitCounts } from './events';
 import type { Rng } from './random';
 import { attackStrength, romanUnits, totalTribes, type GameState, type ProvinceState } from './state';
 
@@ -23,6 +24,24 @@ export function sameFoe(a: FoeId, b: FoeId): boolean {
 /** True when the player must pick the target (Romans can attack and 2+ foes are present). */
 export function needsTargetChoice(p: ProvinceState): boolean {
   return attackStrength(p) >= 1 && foesPresent(p).length >= 2;
+}
+
+/**
+ * Commander mode: applies the forces left after a battle fought by the player.
+ * Mutates the province. Nobody can come out of a battle with more than went in.
+ * `field` are the forces that fought: peoples at peace are not among them and stay as they are.
+ */
+export function commandedReport(s: GameState, provinceId: number, field: ForcesSnapshot, after: ForcesSnapshot, result: BattleResult): BattleReport {
+  const p = s.provinces[provinceId];
+  const before = forcesSnapshot(p);
+  const valid = (n: number, max: number) => Number.isInteger(n) && n >= 0 && n <= max;
+  const units = ['mob', 'stat', 'cav', 'aux', 'armenii', 'persii'] as const;
+  if (units.some((k) => !valid(after[k], field[k])) || after.tribes.length !== TRIBE_COUNT || after.tribes.some((n, t) => !valid(n, field.tribes[t]))) {
+    throw new Error('Invalid battle outcome.');
+  }
+  for (const k of units) p[k] -= field[k] - after[k];
+  p.tribes = p.tribes.map((n, t) => n - field.tribes[t] + after.tribes[t]);
+  return { province: provinceId, year: s.year, before, after: forcesSnapshot(p), counterAttacks: [], tribalLosses: 0, commanded: result };
 }
 
 const LOSS_ORDER = ['mob', 'stat', 'cav', 'aux'] as const;
@@ -64,7 +83,8 @@ function hitArmies(p: ProvinceState, empire: Empire, force: number): { residual:
   return { residual: Math.max(0, ra), destroyed };
 }
 
-function snapshot(p: ProvinceState): ForcesSnapshot {
+/** Forces in a province as shown on the battle screen. */
+export function forcesSnapshot(p: ProvinceState): ForcesSnapshot {
   return {
     mob: p.mob,
     stat: p.stat,
@@ -95,8 +115,8 @@ export function resolveCombat(
   const report: BattleReport = {
     province: provinceId,
     year: s.year,
-    before: snapshot(p),
-    after: snapshot(p),
+    before: forcesSnapshot(p),
+    after: forcesSnapshot(p),
     counterAttacks: [],
     tribalLosses: 0,
   };
@@ -178,6 +198,6 @@ export function resolveCombat(
   for (let i = 0; i < TRIBE_COUNT; i++) p.tribes[i] = Math.floor(p.tribes[i]);
 
   report.tribalLosses = tl;
-  report.after = snapshot(p);
+  report.after = forcesSnapshot(p);
   return report;
 }
