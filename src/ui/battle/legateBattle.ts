@@ -1,6 +1,6 @@
 // Commander mode: a battle led by the legates, in the right column beside the map. Same
 // choices as on the field; if it is war, the battle is played at once by the usual engine
-// (src/battaglia) and its losses are then told in twenty seconds, with one bar for each army
+// (src/battaglia) and its losses are then told in fifteen seconds, with one bar for each army
 // and one for each kind of troops. The outcome is the same whether it is watched or skipped.
 
 import { battagliaDiCampagna, cronaca, esitoCampagna, ritmo, type Schiera } from '../../battaglia/campagna';
@@ -15,7 +15,9 @@ import { TRIBES } from '../../data/foes';
 import { abandonedText, lossesTable, muster, sallyText, showChoices, stillHere, type BattleSite, type CommandCallbacks } from './choicesPanel';
 
 /** How long the battle is told, in milliseconds. */
-const TOLD = 20_000;
+const TOLD = 15_000;
+/** The bars of an army blink when its morale is this low: below 25 it may rout at any moment, all of it together. */
+const WAVERING = 35;
 const TROOPS: Record<string, [string, keyof typeof PEDINE]> = {
   mob: ['Legioni mobili', 'mobili'], stat: ['Legioni statiche', 'statiche'], cav: ['Cavalleria', 'cavalleria'], aux: ['Ausiliari', 'ausiliari'],
 };
@@ -68,7 +70,7 @@ export function showLegateBattle(side: HTMLElement, cb: LegateCallbacks): () => 
 
   function fight(): void {
     const { before, prep } = muster(cb.state(), site, cb.strength, sent);
-    const b = battagliaDiCampagna(before, site.seed, cb.strength, prep.scenario === 'conquista', !!sent), { schiere, quadri } = cronaca(b), times = ritmo(quadri);
+    const b = battagliaDiCampagna(before, site.seed, cb.strength, prep.scenario === 'conquista', !!sent), { schiere, quadri, morale } = cronaca(b), times = ritmo(quadri);
     const bar = (cls: string, name: string, color: string, total: number, icon?: string) => {
       const n = el('output'), fill = el('i');
       fill.style.setProperty('--c', color);
@@ -84,9 +86,14 @@ export function showLegateBattle(side: HTMLElement, cb: LegateCallbacks): () => 
         return { i, ...bar('reparto', name, color(x), x.iniziali, PEDINE[icon].src) };
       });
       return {
+        lato,
         box: el('section', { className: 'schiera' }, all.row, ...each.map((e) => e.row)),
         set(alive: number[]) { all.set(each.reduce((n, e) => n + alive[e.i], 0)); each.forEach((e) => e.set(alive[e.i])); },
       };
+    });
+    const show = (i: number, over = false) => armies.forEach((a) => {
+      a.set(quadri[i]);
+      a.box.classList.toggle('vacilla', !over && morale[i][a.lato] <= WAVERING);
     });
     const skip = el('button', { textContent: 'Salta' });
     side.replaceChildren(el('h2', { textContent: `Battaglia in ${provinceName(site.province)}` }), ...armies.map((a) => a.box), skip);
@@ -98,7 +105,7 @@ export function showLegateBattle(side: HTMLElement, cb: LegateCallbacks): () => 
       if (stopped) return;
       stopped = true;
       cb.clash(false);
-      armies.forEach((a) => a.set(quadri.at(-1)!));
+      show(quadri.length - 1, true);
       const { dopo, esito } = esitoCampagna(b, before);
       if (!sent) cb.outcome(dopo, esito);
       else return end(`${provinceName(site.province)}: ${titoloEsito(b).toLowerCase()}`, el('p', { textContent: sallyText(esito, cb.intercepted(sent, dopo, esito)) }), ...armies.map((a) => a.box), lossesTable(before, dopo, 'In campo aperto'));
@@ -110,11 +117,11 @@ export function showLegateBattle(side: HTMLElement, cb: LegateCallbacks): () => 
       const k = (t - from) / TOLD;
       if (k >= 1) return finish();
       while (shown < quadri.length - 1 && times[shown + 1] <= k) shown++;
-      armies.forEach((a) => a.set(quadri[shown]));
+      show(shown);
       requestAnimationFrame(frame);
     };
     skip.onclick = finish;
-    armies.forEach((a) => a.set(quadri[0]));
+    show(0);
     requestAnimationFrame(frame);
   }
 

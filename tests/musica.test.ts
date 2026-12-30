@@ -11,11 +11,13 @@ describe('Musica', () => {
     expect(c.campagna.length).toBeGreaterThan(0);
     expect(c.battaglia.length).toBeGreaterThan(0);
     const file = Object.keys(import.meta.glob('../musica/*.mp3', { query: '?url' }));
+    expect(c.guerra).toEqual(['war.mp3']);
+    expect(c.attesa).toEqual({ 'Vanguard_of_the_Fallen.mp3': 38 });
     for (const f of Object.keys(c.attesa)) expect(c.battaglia).toContain(f);
-    for (const f of [...c.campagna, ...c.battaglia]) expect(file).toContain(`../musica/${f}`);
+    for (const f of [...c.campagna, ...c.guerra, ...c.battaglia]) expect(file).toContain(`../musica/${f}`);
   });
   it('voci mancanti o sbagliate non rompono il gioco', () => {
-    expect(leggiConfig(undefined)).toMatchObject({ campagna: [], battaglia: [], attesa: {}, dissolvenza: 2.5 });
+    expect(leggiConfig(undefined)).toMatchObject({ campagna: [], guerra: [], battaglia: [], attesa: {}, dissolvenza: 2.5 });
     expect(leggiConfig({ attesa: { 'a.mp3': 38, 'b.mp3': 'x', 'c.mp3': -1 } }).attesa).toEqual({ 'a.mp3': 38 });
     expect(leggiConfig({ campagna: ['a.mp3', 3, ''], volumeCampagna: 9, dissolvenza: 'x' })).toMatchObject({ campagna: ['a.mp3'], volumeCampagna: 1, dissolvenza: 2.5 });
   });

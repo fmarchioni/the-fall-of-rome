@@ -32,7 +32,7 @@ All'inizio ogni provincia romana ha legioni mobili pari a un terzo della sua ent
 In ogni provincia romana, in questo ordine:
 
 1. **Entrata.** Si parte dall'entrata della provincia e si tolgono **1 ogni 5 tribù** presenti. Se nella provincia ci sono eserciti armeni o persiani, l'entrata residua viene **divisa** tra le tue legioni e i loro eserciti in proporzione al numero. Al risultato si aggiunge il denaro risparmiato.
-2. **Conversione** (facoltativa) di legioni mobili in statiche.
+2. **Conversione** (facoltativa) di legioni mobili in statiche: nel gioco è il − delle legioni mobili; il + le riporta mobili nello stesso turno.
 3. **Mantenimento automatico**: prima le statiche (1 ciascuna), poi le mobili (3 ciascuna). **Se il denaro non basta, le legioni in eccesso vengono sciolte** (prima le statiche non pagate, poi le mobili). Gli scioglimenti compaiono nel registro.
 4. **Nuova legione mobile** (se hai almeno 5): sì/no, massimo una.
    **Nuova legione statica** (se restano almeno 4): sì/no, massimo una. Non toglie legioni mobili (regola R-30, aggiunta rispetto all'originale).
@@ -121,3 +121,5 @@ La partita termina dopo il 12° turno (450 d.C.), o prima se non ti resta nessun
 | 160 o più | Vittoria strategica |
 
 All'inizio le 13 province romane valgono 250 punti.
+
+**La storia che hai scritto** (R-34): alla fine una mappa mostra le terre romane e il gioco racconta quanto dura ogni parte dell'Occidente e dell'Oriente. Le legioni raccolte in poche province le fanno durare di più. Non cambia l'esito.

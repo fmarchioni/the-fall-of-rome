@@ -90,9 +90,9 @@ export function affidaAiLegati(b: Battaglia): void {
 export interface Schiera { lato: Lato; chi: string; iniziali: number }
 /**
  * Come affidaAiLegati, ma tiene il conto dei vivi di ogni schiera: un quadro ogni mezzo secondo di battaglia,
- * da poco prima del primo caduto alla fine.
+ * da poco prima del primo caduto alla fine. `morale`: quello dei due eserciti in ogni quadro.
  */
-export function cronaca(b: Battaglia): { schiere: Schiera[]; quadri: number[][] } {
+export function cronaca(b: Battaglia): { schiere: Schiera[]; quadri: number[][]; morale: Record<Lato, number>[] } {
   const chiE = (o: Battaglia['omini'][number]) => (o.lato === 'romani' ? ROMANE.find((k) => ROMANI[k] === o.tipo)! : o.fazione);
   const schiere: Schiera[] = [];
   const soldati = b.omini.filter((o) => !eMacchina(o)); // le macchine non sono uomini
@@ -108,16 +108,19 @@ export function cronaca(b: Battaglia): { schiere: Schiera[]; quadri: number[][] 
     indice.forEach((s, i) => { if (soldati[i].azione !== 'morto') vivi[s]++; });
     return vivi;
   };
-  const quadri = [conta()];
+  const animo = () => ({ romani: b.comandi.romani.morale, nemici: b.comandi.nemici.morale });
+  const quadri = [conta()], morale = [animo()];
   b.bot.romani = true;
   for (let n = 1; !b.esito; n++) {
     passo(b);
     b.eventi.length = 0;
-    if (n % 10 === 0) quadri.push(conta());
+    if (n % 10 === 0) { quadri.push(conta()); morale.push(animo()); }
   }
   quadri.push(conta());
+  morale.push(animo());
   const primo = quadri.findIndex((q) => q.some((n, i) => n < schiere[i].iniziali));
-  return { schiere, quadri: quadri.slice(Math.max(0, primo - 2)) };
+  const da = Math.max(0, primo - 2);
+  return { schiere, quadri: quadri.slice(da), morale: morale.slice(da) };
 }
 
 /**

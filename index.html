@@ -3,8 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>The Fall of Rome</title>
+    <title>The Fall of Rome 2027</title>
     <link rel="stylesheet" href="/src/ui/style.css" />
+    <script>
+      // Arrivando dall'introduzione il gioco emerge dal nero (style.css).
+      try {
+        if (sessionStorage.getItem('da-intro')) document.documentElement.classList.add('da-intro');
+        sessionStorage.removeItem('da-intro');
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="app"></div>

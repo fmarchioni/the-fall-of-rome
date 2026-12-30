@@ -1,8 +1,7 @@
 // Application controller: owns the current GameState, forwards decisions to the
 // engine and shows the results (map, panels, log, battle screens, dialogs).
 
-import { unitaPerConquistare } from '../battaglia/campagna';
-import { conquestAt, garrison, holds, provinceNamed } from '../core/conquest';
+import { conquestAt, holds, provinceNamed } from '../core/conquest';
 import { COST, baseIncome } from '../core/economy';
 import { fermaScontro } from '../battaglia/scontro';
 import { musica } from '../musica';
@@ -12,6 +11,7 @@ import { newGame, submitBattle, submitCombatTarget, submitAbandon, submitBribe, 
 import type { BattleReport, GameEvent } from '../core/events';
 import { LAST_YEAR, besieging, attackStrength, createInitialState, hostilePresence, isRoman, romanUnits, turnNumber, type GameState, type ProvinceState } from '../core/state';
 import { canIntercept } from '../core/intercept';
+import { FALL_OF_EAST, scenario } from '../core/scenario';
 import { pactWith } from '../core/pacts';
 import { TRIBES, type FoeId } from '../data/foes';
 import { PROVINCES } from '../data/provinces';
@@ -32,6 +32,7 @@ import { GENERALS, LED_STRENGTH, ledByPlayer } from '../data/generals';
 import { PEDINE } from './pedine';
 import { createMapView, type Route } from './mapView';
 import { submitPlan } from './movePlan';
+import { scenarioHtml } from './scenario';
 import { createSenator } from './senator';
 import { pactText } from './treaties';
 import { isQuickMode, quickStep } from './quickMode';
@@ -40,19 +41,23 @@ import { OUTCOME_LABEL, PHASE_LABEL, empireName, fmt, provinceName, translate, t
 /** The piece of a people or of the Romans, beside a text. */
 const icon = (k: keyof typeof PEDINE) => `<img class="piece-icon" src="${PEDINE[k].src}" alt="">`;
 
+/** classic.html keeps the earlier start page: choice of the mode, battle test, "Auto" and the soldiers button. */
+const CLASSIC = document.documentElement.dataset.home === 'classic';
+const BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+
 const app = document.getElementById('app')!;
 app.innerHTML = `
   <header class="top">
-    <h1>The Fall of Rome</h1>
     <div class="turn" aria-live="polite"><span data-out="year"></span><span data-out="phase"></span></div>
     <nav>
-      <button type="button" data-action="auto" title="Gioca da solo entrate e movimento di tutte le province, fino alle trattative e alle battaglie">Auto</button>
+      <button type="button" data-action="auto" hidden title="Gioca da solo entrate e movimento di tutte le province, fino alle trattative e alle battaglie">Auto</button>
       <button type="button" data-action="status">Province romane</button>
       <button type="button" data-action="rules">Regole</button>
       <button type="button" data-out="music"></button>
       <button type="button" data-out="soldiers" hidden></button>
       <button type="button" data-action="new">Nuova partita</button>
     </nav>
+    <h1>The Fall of Rome 2027</h1>
   </header>
   <main class="layout">
     <div class="map-wrap">
@@ -63,6 +68,7 @@ app.innerHTML = `
         <li><span class="sw barbarian"></span>Non romana</li>
         <li>${icon('mobili')}Romani: numero su fondo nero</li>
         <li>${icon('visigothi')}Nemici: numero su fondo bianco (? = ignoto)</li>
+        <li>Rotellina: ingrandisce la mappa; trascinala per spostarti</li>
         <li class="cmd-only"><span class="pact-mark"></span>In pace con te</li>
         <li><span class="sw link"></span>Rotta marittima</li>
         <li><span class="sw route"></span>Movimento previsto</li>
@@ -71,8 +77,8 @@ app.innerHTML = `
     </div>
     <aside class="side setup-side">
       <form class="panel setup-panel" data-out="setup">
-        <h2>Impostazioni</h2>
-        <div class="setup-options">
+        <h2>${CLASSIC ? 'Impostazioni' : 'Nuova partita'}</h2>
+        <div class="setup-options" ${CLASSIC ? '' : 'hidden'}>
           <div class="setup-option">
             <label for="setup-mode">Modalità di gioco</label>
             <select id="setup-mode" name="mode" aria-describedby="setup-mode-note"></select>
@@ -84,8 +90,9 @@ app.innerHTML = `
           </div>
         </div>
         <div class="setup-start">
-          <button type="submit" class="primary" disabled>Nuova partita</button>
+          <button type="submit" class="primary" disabled>${CLASSIC ? 'Nuova partita' : 'Avvia gioco singolo'}</button>
           <p class="note" data-out="full" hidden></p>
+          ${CLASSIC ? '' : '<button type="button" data-action="multiplayer">Avvia Multiplayer</button><p class="soon" data-out="soon" role="status"></p>'}
         </div>
       </form>
       <section class="panel" aria-labelledby="slots-title">
@@ -212,12 +219,17 @@ void commanderAvailable().then((ok) => {
   startButton.disabled = false;
 });
 
+/** The map of the start page: the empire as it is in 395, without pieces. */
+const showEmpire = () => map.update(createInitialState(0), {});
+
 function showSetup(): void {
   choosing = true;
+  map.whole();
+  showEmpire();
   app.classList.add('setup');
   $('map').inert = true;
   const saves: [SaveSlot, SaveData | null][] = QUICK ? [['quick', loadGame('quick')]] : listSaves().map((d, i) => [i, d]);
-  $('slots').innerHTML = saves.map(([id, d]) => `<li>${d ? `<button type="button" data-slot="${id}">${slotText(d)}</button>` : '<span class="free">Slot libero</span>'}</li>`).join('');
+  $('slots').innerHTML = saves.map(([id, d]) => `<li>${d ? `<button type="button" data-slot="${id}">${slotText(d)}</button><button type="button" data-delete="${id}" title="Cancella questa partita" aria-label="Cancella la partita del ${d.state.year} d.C.">${BIN}</button>` : '<span class="free">Slot libero</span>'}</li>`).join('');
   const full = saves.every(([, d]) => d);
   $('full').hidden = !full;
   if (full) $('full').textContent = QUICK ? 'Una nuova partita sostituisce quella salvata.' : `Gli slot sono pieni: una nuova partita prende il posto della più vecchia, la n. ${slotForNewGame() + 1}.`;
@@ -249,13 +261,19 @@ setup.addEventListener('submit', (e) => {
 $('slots').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('button');
   if (!b) return;
-  const id: SaveSlot = b.dataset.slot === 'quick' ? 'quick' : Number(b.dataset.slot);
+  const name = b.dataset.slot ?? b.dataset.delete, id: SaveSlot = name === 'quick' ? 'quick' : Number(name);
+  if (b.dataset.delete !== undefined) {
+    if (!confirm('Cancellare questa partita? Non si potrà recuperare.')) return;
+    clearSave(id);
+    return showSetup();
+  }
   const saved = loadGame(id);
   if (!saved) return showSetup();
   slot = id;
   leaveSetup();
   continueGame(saved);
 });
+setup.querySelector('[data-action="multiplayer"]')?.addEventListener('click', () => { $('soon').textContent = 'Coming soon!'; });
 setup.querySelector('[data-action="test-battles"]')!.addEventListener('click', () => {
   location.href = 'battaglia.html';
 });
@@ -275,7 +293,6 @@ function queueModal(html: string): void {
 }
 
 function sceneDone(): void {
-  musica.vai('campagna'); // the next battle, if any, takes over before the change
   busy = false;
   pump();
 }
@@ -292,7 +309,10 @@ const battleKey = () => `${state.year}-${state.province}`;
 const canGoOut = () => canIntercept(state, state.province) && stayed !== battleKey();
 
 function pump(): void {
-  if (busy || choosing || marching()) return;
+  if (busy || choosing) return;
+  // One music from the first to the last battle of the turn; those the player leads have their own, below and in scontro.ts.
+  musica.vai(state?.phase === 'combat' || scenes.some((x) => x.kind === 'battle') ? 'guerra' : 'campagna');
+  if (marching()) return;
   const scene = scenes.shift();
   if (scene?.kind === 'modal') {
     busy = true;
@@ -301,7 +321,6 @@ function pump(): void {
   } else if (scene?.kind === 'battle') {
     busy = true;
     const r = scene.report;
-    musica.vai('battaglia');
     showBattleScreen($('battle'), { province: r.province, year: r.year, before: r.before, report: r }, mode, sceneDone);
   } else if (generals?.some((g) => !isRoman(state.provinces[g])) && state.phase !== 'over') {
     replaceGenerals(generals);
@@ -309,7 +328,7 @@ function pump(): void {
     busy = true;
     const at = state.province, led = leaderAt(at) !== undefined, calls = battleCalls();
     openFront(at);
-    musica.vai(led ? 'attesa' : 'campagna'); // the talks of the legates have no music of their own
+    if (led) musica.vai('attesa');
     stopLegates = showLegateBattle($('front'), {
       ...calls,
       ...(led ? { led: {
@@ -324,7 +343,7 @@ function pump(): void {
         },
       } } : {}),
       clash(on) {
-        if (on) musica.vai('legati');
+        if (on) musica.vai('guerra'); // left to the legates after all
         soldiers.clash(on ? at : null);
       },
       done() {
@@ -338,7 +357,6 @@ function pump(): void {
     showCommandBattle($('battle'), { ...battleCalls(), done: sceneDone });
   } else if (state?.phase === 'combat') {
     busy = true;
-    musica.vai('attesa');
     showBattleScreen($('battle'), choiceScene(), mode, sceneDone);
   }
 }
@@ -414,7 +432,7 @@ function marching(): boolean {
   coming = coming.filter((m) => !moves.includes(m));
   if (!elsewhere.length) charged = key;
   busy = true;
-  musica.trattieni();
+  map.whole(); // the enemies may come from any side
   openFront(next);
   const open = !scenes.length && canGoOut(); // they stop at the border: there is a choice to make
   const names = [...new Set(moves.map((m) => foeWithArticle(m.foe)))];
@@ -458,7 +476,6 @@ function choiceScene(): BattleScene {
       pick(foe) {
         const r = submitCombatTarget(state, foe);
         if (!r.ok) return null;
-        musica.vai('battaglia');
         const { battles, after } = commit(r);
         // This province's battle continues on the open screen; later ones follow.
         const own = battles.findIndex((b) => b.province === L);
@@ -497,11 +514,14 @@ function gameOverHtml(s: GameState): string {
       `<tr><th>${provinceName(f.province)} ${f.years > 0 ? 'conservata' : 'perduta'}</th><td>${f.years > 0 ? '+' : '−'}${Math.abs(f.years)}</td></tr>`).join('')}</tbody></table>` : ''}` : '';
   const list = (ids: number[]) => (ids.length ? ids.map(provinceName).join(', ') : 'nessuna');
   if (s.history && fall) return `<h2>Fine della partita</h2>
+    ${scenarioHtml(s)}
+    ${conquestsHtml(s, fall.year)}
+    <h2>Il voto alla partita</h2>
+    <p class="note">Un solo anno per tutto l’impero, dalle province tenute: serve a confrontare le partite. Le sue parti, qui sopra, possono durare di più o di meno.</p>
     ${fallHtml}
     <p>Esito: <strong>${OUTCOME_LABEL[r.outcome]}</strong></p>
     <p><strong>Province romane</strong>: ${list(r.fullyRoman)}</p>
     <p><strong>Province contese</strong>: ${list(r.disputed)}</p>
-    ${conquestsHtml(s, fall.year)}
     <p class="note">Gallia, Hispania e Illyria erano romane solo in parte già nel 450: danno anni in più solo se sono libere da stranieri.</p>`;
   return `<h2>Fine della partita</h2>
     <p class="outcome">${OUTCOME_LABEL[r.outcome]} <small>(${r.outcome})</small></p>
@@ -512,15 +532,17 @@ function gameOverHtml(s: GameState): string {
       <tr><td>meno di 100</td><td>Sconfitta strategica</td></tr><tr><td>100–119</td><td>Sconfitta parziale</td></tr>
       <tr><td>120–139</td><td>Risultato storico</td></tr><tr><td>140–159</td><td>Successo parziale</td></tr>
       <tr><td>160 o più</td><td>Vittoria strategica</td></tr></tbody></table>
-    ${fallHtml}`;
+    ${fallHtml}
+    ${scenarioHtml(s)}`;
 }
 
 /** The "what if" of the game: barbarian lands held, and what would have become of them. */
 function conquestsHtml(s: GameState, fall: number): string {
   if (!s.conquests?.length) return '';
+  const east = scenario(s).east?.year ?? LAST_YEAR;
   const rows = s.conquests.map((c) => {
     const { fate, west } = conquestAt(c.province)!, kept = c.to === LAST_YEAR;
-    return `<tr><th>${provinceName(c.province)}</th><td>${c.from === c.to ? c.from : `${c.from}–${c.to}`}</td><td>${kept ? `${fate}${west && fall < 476 ? `, ma l’impero cade già nel ${fall}` : ''}` : 'perduta'}</td></tr>`;
+    return `<tr><th>${provinceName(c.province)}</th><td>${c.from === c.to ? c.from : `${c.from}–${c.to}`}</td><td>${kept ? `${fate}${west && fall < 476 ? `, ma l’impero cade già nel ${fall}` : !west && east < FALL_OF_EAST ? `, ma l’Oriente cade già ${east > LAST_YEAR ? `verso il ${east}` : 'prima'}` : ''}` : 'perduta'}</td></tr>`;
   });
   return `<table class="status"><thead><tr><th>Nuova conquista</th><th>Romana</th><th>E poi?</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
@@ -657,8 +679,8 @@ function apply(r: StepResult): void {
 function render(): void {
   $('year').textContent = `${state.year} d.C. · turno ${turnNumber(state.year)}/12 · ${{ classic: 'classico', modern: 'moderno', commander: 'comandante' }[mode]}${QUICK ? ' · QUICK MODE' : ''}`;
   app.classList.toggle('commander', mode === 'commander');
-  app.querySelector<HTMLButtonElement>('[data-action="auto"]')!.hidden = QUICK || (state.phase !== 'income' && state.phase !== 'movement');
-  $('soldiers').hidden = !hasSprites || mode !== 'commander';
+  app.querySelector<HTMLButtonElement>('[data-action="auto"]')!.hidden = !CLASSIC || QUICK || (state.phase !== 'income' && state.phase !== 'movement');
+  $('soldiers').hidden = !CLASSIC || !hasSprites || mode !== 'commander';
   $('phase').textContent = PHASE_LABEL[state.phase];
   targets = [];
   routes = [];
@@ -693,7 +715,10 @@ function renderMap(): void {
 function renderInfo(): void {
   const id = hovered ?? selected ?? (state.phase === 'over' ? 0 : state.province);
   const p = { ...seen().provinces[id], ...projected.get(id) };
-  const roman = isRoman(p);
+  if (!isRoman(p)) {
+    $('info').innerHTML = foreignHtml(id);
+    return;
+  }
   // Enemies present are known by name; their numbers only from the last battle here.
   const report = intel[id];
   const known = (n: number | undefined) => (n && n > 0 ? fmt(Math.round(n)) : '?');
@@ -706,28 +731,29 @@ function renderInfo(): void {
     ...tribes.map((t) => `<li>${icon(TRIBES[t].toLowerCase() as keyof typeof PEDINE)}${tribeName(t)}: ${known(report?.tribes[t])} tribù${pactNote({ kind: 'tribe', tribe: t })}</li>`),
     ...(['armenii', 'persii'] as const).filter((e) => p[e] > 0).map((e) => `<li>${icon(e)}${empireName(e)}: ${known(report?.[e])} eserciti${pactNote({ kind: 'empire', empire: e })}</li>`),
   ];
-  const conquest = conquestHtml(id, roman);
   const source = report ? `Numeri dall’ultima battaglia (${report.year} d.C.)` : 'Numeri sconosciuti: nessuna battaglia qui';
   $('info').innerHTML = `
-    <h2>${provinceName(id)} <small>${roman ? (hostilePresence(p) ? 'romana, contesa' : 'romana') : 'non romana'}</small></h2>
+    <h2>${provinceName(id)} <small>${hostilePresence(p) ? 'romana, contesa' : 'romana'}</small></h2>
     ${mode === 'commander' ? generalHtml(id, ledByPlayer(generals, id)) : ''}
-    <p>Entrata base ${baseIncome(id, state.history)}${roman ? ` · risparmio ${p.savings}` : ''}</p>
-    ${conquest && !roman ? '' : `<p>${icon('mobili')}Mobili ${p.mob} · statiche ${p.stat} · cavalleria ${p.cav} · ausiliari ${p.aux}</p>`}
-    ${conquest}
+    <p>Entrata base ${baseIncome(id, state.history)} · risparmio ${p.savings}</p>
+    <p>${icon('mobili')}Mobili ${p.mob} · statiche ${p.stat} · cavalleria ${p.cav} · ausiliari ${p.aux}</p>
+    ${conquestHtml(id)}
     ${enemies.length ? `<ul class="enemies">${enemies.join('')}</ul><p class="note">${source}</p>` : '<p>Nessun nemico presente.</p>'}
     <p class="neighbours">Confina con: ${PROVINCES[id].neighbours.map(provinceName).join(', ')}</p>`;
 }
 
-/** What taking a barbarian land would ask and give (rule R-33). */
-function conquestHtml(id: number, roman: boolean): string {
-  const c = state.history ? conquestAt(id) : undefined;
-  if (!c) return '';
-  const { land } = c, gives = land ? `Finché la tieni, ${listed(land.peoples.map((x) => foeWithArticle(peopleId(x))))} devono prima passare di qui per arrivare in ${listed(land.covers.map((n) => provinceName(provinceNamed(n))))}.` : '';
-  if (roman) return holds(state, id) ? `<p class="conquest">${gives}</p>` : '';
-  // Armies recruit when the income phase ends: count on a full garrison.
-  const units = unitaPerConquistare(garrison(state, id).map((x) => (x.foe.kind === 'empire' && land?.garrison && state.phase === 'income' ? { ...x, count: land.garrison } : x)));
-  return `<div class="conquest"><p><strong>Conquista: difficoltà ${c.difficulty} su 5</strong> · poteva durare ${c.lasts}</p>
-    <p>${land ? `Per vincere servono circa <strong>${units} unità</strong>${land.garrison ? ': quando arrivi, nel forte resta solo una guarnigione' : ''}. ${gives}` : `Fuori portata: servirebbero ${units >= 100 ? 'più di 100' : `circa ${units}`} unità.`}</p></div>`;
+/** What a conquered barbarian land gives while it is held (rule R-33). */
+function conquestHtml(id: number): string {
+  const land = state.history && holds(state, id) ? conquestAt(id)?.land : undefined;
+  return land ? `<p class="conquest">Finché la tieni, ${listed(land.peoples.map((x) => foeWithArticle(peopleId(x))))} devono prima passare di qui per arrivare in ${listed(land.covers.map((n) => provinceName(provinceNamed(n))))}.</p>` : '';
+}
+
+/** A land that is not Roman: only what it yields and how hard it is to take. A lost Roman province has no difficulty. */
+function foreignHtml(id: number): string {
+  const n = conquestAt(id)?.difficulty;
+  return `<h2>${provinceName(id)} <small>non romana</small></h2>
+    <p>Rende <strong>${baseIncome(id, state.history)} denari</strong></p>
+    ${n ? `<p>Difficoltà <span class="stars" role="img" aria-label="${n} su 5">${'★'.repeat(n)}<i>${'☆'.repeat(5 - n)}</i></span></p>` : ''}`;
 }
 
 function renderLog(): void {
@@ -767,6 +793,7 @@ function backToSetup(): void {
   if (modal.open) modal.close();
   musica.vai('campagna');
   busy = false;
+  showEmpire(); // closing a battle has drawn the game just left
 }
 
 showSetup();

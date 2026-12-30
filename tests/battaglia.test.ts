@@ -1,7 +1,7 @@
 import { Vista } from '../src/battaglia/vista';
 import { describe, expect, it } from 'vitest';
 import { componi, FAZIONI } from '../src/battaglia/dati';
-import { attacca, batti, breccia, catapulteDi, colpisciOpera, consiglio, contromossa, coperto, dentro, eMacchina, faiTestuggine, manda, nuovaBattaglia, passo, PORTA_HP, probabilitaRotta, rapporto, repartoDiTipo, schema, schieraArcieri, schieraFanti, tattico, testuggine, type Battaglia, type Preparazione } from '../src/battaglia/sim';
+import { attacca, batti, breccia, catapulteDi, colpisciOpera, consiglio, contromossa, coperto, dentro, eMacchina, faiTestuggine, manda, MURO_X, nuovaBattaglia, passo, PORTA_HP, probabilitaRotta, rapporto, repartoDiTipo, schema, schieraArcieri, schieraFanti, tattico, testuggine, type Battaglia, type Preparazione } from '../src/battaglia/sim';
 
 const prep = (p: Partial<Preparazione> = {}): Preparazione => ({ scenario: 'fortino', fazione: 'visigothi', nemici: 40, romani: { mob: 10, stat: 8, aux: 8, cav: 4 }, seme: 7, ...p });
 const avanti = (b: Battaglia, s: number, ogni?: () => void) => { for (const fine = b.t + s; b.t < fine;) { passo(b); ogni?.(); } return b; };
@@ -46,7 +46,9 @@ describe('demo assedio', () => {
   it('l’arciere della torre tira finché la torre è in piedi, e solo allora', () => {
     const b = nuovaBattaglia(prep());
     const tiri = (s: number) => { let ultimo = b.torri[2].tiraDa, n = 0; avanti(b, s, () => { if (b.torri[2].tiraDa !== ultimo) { ultimo = b.torri[2].tiraDa; n++; } }); return n; };
+    const vieneSotto = () => { const o = b.omini.find((k) => k.lato === 'nemici' && k.azione !== 'morto' && repartoDiTipo(k.tipo) === 'fanti')!; o.x = MURO_X + 200; o.y = 300; };
     avanti(b, 22);
+    vieneSotto();
     expect(tiri(6)).toBeGreaterThan(0);
     const vivi = b.comandi.romani.vivi, morti = b.omini.filter((o) => o.azione === 'morto').length;
     colpisciOpera(b, { che: 'torre', k: 2 }, 1e5);
@@ -54,7 +56,30 @@ describe('demo assedio', () => {
     // Non è un soldato dell'esercito: le perdite non cambiano.
     expect(b.comandi.romani.vivi).toBe(vivi);
     expect(b.omini.filter((o) => o.azione === 'morto').length).toBe(morti);
+    vieneSotto();
     expect(tiri(6)).toBe(0);
+  });
+
+  it('i fanti barbari aspettano la breccia fuori tiro, e ogni tanto una squadra corre alla porta', () => {
+    let squadre = 0, colpi = 0;
+    for (let seme = 1; seme <= 4; seme++) {
+      const b = nuovaBattaglia(prep({ seme, nemici: 60 }));
+      let prima = b.squadra, esposti = 0, tutti = 0;
+      while (!b.esito && !breccia(b) && b.t < 80) {
+        passo(b);
+        if (b.squadra && b.squadra !== prima) squadre++;
+        prima = b.squadra;
+        colpi += b.eventi.filter((e) => e.tipo === 'porta' && e.chi !== 'ariete').length;
+        b.eventi.length = 0;
+        for (const o of b.omini) if (o.lato === 'nemici' && o.azione !== 'morto' && repartoDiTipo(o.tipo) === 'fanti') {
+          tutti++;
+          if (o.azione === 'fermo' && !o.squadra && o.x < MURO_X + 470) esposti++;
+        }
+      }
+      expect(esposti / tutti, `seme ${seme}`).toBeLessThan(0.05);
+    }
+    expect(squadre).toBeGreaterThan(1);
+    expect(colpi).toBeGreaterThan(10);
   });
 
   it('gli arcieri del tratto che crolla cadono, gli altri restano sul camminamento', () => {

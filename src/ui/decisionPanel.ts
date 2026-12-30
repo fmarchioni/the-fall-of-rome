@@ -180,13 +180,17 @@ function incomePanel(root: HTMLElement, s: GameState, cb: DecisionCallbacks): De
     const { mob, stat } = ev.afterLegion;
     const recruit = d.recruitLegion ? undefined : to({ recruitLegion: true });
     const garrison = d.recruitStatic ? undefined : to({ recruitStatic: true });
-    // The two legions work the same way: they differ in cost, and only the mobile one marches.
+    // − on the mobile legions undoes this turn's purchase, then turns them into static ones; + goes back the same way.
+    const mobPlus = d.convert ? makeMobile : recruit;
+    const mobNote = d.convert ? (makeMobile ? `${d.convert} rese statiche: + le riporta mobili` : `${d.convert} rese statiche: manca il denaro per riportarle mobili`)
+      : d.recruitLegion ? `1 nuova (${COST.legion}): una per turno`
+      : `${recruit ? `Una nuova costa ${COST.legion}` : `Manca il denaro per una nuova: ${COST.legion}`}${makeStatic ? '. Con − una diventa statica' : ''}`;
     const rows: CardRow[] = [{
       kind: 'mob',
       n: mob,
-      minus: d.recruitLegion ? to({ recruitLegion: false }) : undefined,
-      plus: recruit,
-      note: `Si spostano, ${COST.legionUpkeep} a turno. ${d.recruitLegion ? `1 nuova (${COST.legion}): una per turno` : recruit ? `Una nuova costa ${COST.legion}` : `Manca il denaro per una nuova: ${COST.legion}`}`,
+      minus: d.recruitLegion ? to({ recruitLegion: false }) : makeStatic,
+      plus: mobPlus,
+      note: `Si spostano, ${COST.legionUpkeep} a turno. ${mobNote}`,
     }, {
       kind: 'stat',
       n: stat,
@@ -194,15 +198,6 @@ function incomePanel(root: HTMLElement, s: GameState, cb: DecisionCallbacks): De
       plus: garrison,
       note: `Restano ferme, ${COST.staticUpkeep} a turno. ${d.recruitStatic ? `1 nuova (${COST.staticLegion}): una per turno` : garrison ? `Una nuova costa ${COST.staticLegion}` : `Manca il denaro per una nuova: ${COST.staticLegion}`}`,
     }];
-    if (d.convert || ev.convertMax) rows.push({
-      kind: 'stat',
-      key: 'convert',
-      title: 'Da mobili a statiche',
-      n: d.convert,
-      minus: makeMobile,
-      plus: makeStatic,
-      note: d.convert && !makeMobile ? 'Manca il denaro per una mobile in più' : 'Risparmia 1 subito e 2 nei turni dopo. Non tornano mobili',
-    });
     const temporary = (kind: 'cav' | 'aux', key: 'cavalry' | 'auxilia', per: number) => {
       const plus = to({ [key]: d[key] + 1 });
       const note = plus ? `${COST[key]} di denaro, solo per questo turno; 1 ogni ${per} mobili`

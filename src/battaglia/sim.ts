@@ -90,8 +90,12 @@ export interface Salva { da: number; scocca: number; arriva: number; esito?: 'pe
 
 /** Secondi fra una carica e l'altra, per il computer. */
 const RICARICA = 14;
-/** Sotto le mura gli assalitori che aspettano la breccia stanno a questa distanza. */
-const SOTTO_LE_MURA = 235;
+/**
+ * Finché le macchine lavorano, i fanti barbari aspettano la breccia fuori tiro. Ogni tanto una squadra corre a battere la
+ * porta a mano: secondi fra una prova e l'altra, probabilità che parta, parte dei fanti, quanto insiste, quanto valgono di più i colpi (vengono con asce e travi). Con metà
+ * della squadra a terra gli altri tornano indietro.
+ */
+const SQUADRA = { ogni: [10, 20], parte: 0.65, quota: [0.25, 0.45], dura: 38, minimo: 3, colpi: 3 } as const;
 /** Quanto si allontana da solo dal suo posto chi lo tiene. */
 const GUARDIA = { fanti: 120, tiratori: 0, cavalieri: 130, macchine: 0 };
 
@@ -131,6 +135,8 @@ export interface Omino {
   /** sta sul camminamento, sul tratto di mura con questo numero; oppure ci sta salendo */
   sopra?: number;
   sale?: number;
+  /** corre a battere la porta con la sua squadra */
+  squadra?: boolean;
   /** la carica: fin quando ogni colpo vale di più */
   caricaFino?: number;
 }
@@ -201,6 +207,9 @@ export interface Battaglia {
   /** la salva in arrivo (o appena caduta) e quando i nemici ci riprovano */
   salva?: Salva;
   salvaA: number;
+  /** la squadra alla porta: quanti erano e fin quando insistono; e quando ci si riprova */
+  squadra?: { uomini: number; fino: number };
+  squadraA: number;
   /** i tiratori nemici vengono avanti per avere i fanti a tiro */
   siAccostano: boolean;
 }
@@ -265,7 +274,7 @@ export function nuovaBattaglia(p: Preparazione, bot: Record<Lato, boolean> = { r
     porta: { hp: opere?.porta ?? 0, aperta: false }, fineA: 0,
     tratti: opere ? TRATTI_Y.map((y) => ({ x: MURO_X, y, hp: opere.tratto, colpitaA: -9 })) : [],
     torri: opere ? TORRI.map((t, k) => ({ ...t, hp: opere.torre, colpitaA: -9, tiraDa: -9, prontoA: k * 0.23, dir: 0 })) : [],
-    bot, botA: 1, animiA: 0.5, rottaA: 5, salvaA: 5, siAccostano: false, limite: p.limite ?? Infinity,
+    bot, botA: 1, animiA: 0.5, rottaA: 5, salvaA: 5, squadraA: 0, siAccostano: false, limite: p.limite ?? Infinity,
   };
   // Ogni popolo ha le sue abitudini; il giocatore vede la formazione e risponde.
   if (!mura) {
@@ -829,7 +838,7 @@ function colpo(b: Battaglia, o: Omino): void {
   o.colpoA = 0;
   if (o.bersaglio === PORTA) {
     if (b.porta.hp <= 0) return;
-    colpisciOpera(b, { che: 'porta', k: 0 }, t.danno * (0.8 + caso(b) * 0.4) * (t.controPorta ?? 1) * A_MANO, o.y, o.tipo);
+    colpisciOpera(b, { che: 'porta', k: 0 }, t.danno * (0.8 + caso(b) * 0.4) * (t.controPorta ?? 1) * A_MANO * (o.squadra ? SQUADRA.colpi : 1), o.y, o.tipo);
     return;
   }
   const v = b.omini[o.bersaglio];
@@ -983,11 +992,9 @@ function muovi(b: Battaglia, o: Omino, nemici: Omino[], dt: number, inCitta: boo
   if (v) return vai(b, o, v.sopra === undefined ? v.x : MURO_X - SPESSORE - 3, v.y, dt, carico ? 1.15 : 1);
 
   if (mura && !difende && all !== 'tieni' && !breccia(b)) {
-    // Finché una macchina lavora, i fanti la seguono a distanza, pronti a entrare; senza macchine si prova la porta a mano.
-    if (all !== 'opera' && b.omini.some((k) => eMacchina(k) && vivo(k) && k.lato === o.lato)) {
-      if (b.scenario === 'conquista') { if (dist(o, o.slot) > (o.azione === 'cammina' ? 5 : 16)) return vai(b, o, o.slot.x, o.slot.y, dt); fermo(b, o); o.dir = Math.PI; return; }
-      const y = limita(PORTA_Y - 60 + (o.slot.y - 470) * 0.9, 90, 1000), x = MURO_X + SOTTO_LE_MURA + (o.slot.x - 1180) * 0.55;
-      if (o.x > x + 14) return vai(b, o, x, y, dt);
+    // Finché una macchina lavora, i fanti aspettano al loro posto, fuori tiro; senza macchine, o in squadra, si prova la porta a mano.
+    if (all !== 'opera' && !o.squadra && b.omini.some((k) => eMacchina(k) && vivo(k) && k.lato === o.lato)) {
+      if (dist(o, o.slot) > (o.azione === 'cammina' ? 5 : 16)) return vai(b, o, o.slot.x, o.slot.y, dt);
       fermo(b, o);
       o.dir = Math.PI;
       return;
@@ -1076,6 +1083,23 @@ export function probabilitaRotta(morale: number): number {
 
 // ---- Il computer --------------------------------------------------------------
 
+/** I barbari sotto le mura: ogni tanto alcuni fanti, i più vicini alla porta, provano a sfondarla. */
+function squadraAllaPorta(b: Battaglia, fanti: Omino[]): void {
+  if (b.squadra) {
+    if (!breccia(b) && b.t < b.squadra.fino && fanti.filter((o) => o.squadra).length > b.squadra.uomini / 2) return;
+    b.squadra = undefined;
+    for (const o of fanti) o.squadra = undefined;
+    b.squadraA = b.t + SQUADRA.ogni[0] + caso(b) * (SQUADRA.ogni[1] - SQUADRA.ogni[0]);
+  }
+  if (b.t < b.squadraA || breccia(b)) return;
+  b.squadraA = b.t + SQUADRA.ogni[0];
+  const n = Math.round(fanti.length * (SQUADRA.quota[0] + caso(b) * (SQUADRA.quota[1] - SQUADRA.quota[0])));
+  if (n < SQUADRA.minimo || caso(b) > SQUADRA.parte) return;
+  const porta = { x: MURO_X, y: PORTA_Y };
+  for (const o of [...fanti].sort((p, q) => dist(p, porta) - dist(q, porta)).slice(0, n)) o.squadra = true;
+  b.squadra = { uomini: n, fino: b.t + SQUADRA.dura };
+}
+
 /** Guida un esercito: i nemici, e i Romani quando comandano i legati. Usa gli stessi ordini del giocatore. */
 function mente(b: Battaglia, lato: Lato): void {
   const c = b.comandi[lato], suo = b.comandi[altro(lato)], io = vivi(b, lato), loro = vivi(b, altro(lato));
@@ -1107,7 +1131,10 @@ function mente(b: Battaglia, lato: Lato): void {
   if (fuori) {
     if (c.ordini.tiratori.che === 'tieni') c.ordini.tiratori = { che: 'assalto' };
     const macchine = b.omini.some((k) => k.lato === lato && eMacchina(k) && vivo(k));
-    if (b.scenario === 'fortino') { if (c.ordini.fanti.che === 'tieni' && (b.t > 16 || suo.fuori || !tiratori.length)) c.ordini.fanti = { che: 'assalto' }; } else if (c.ordini.fanti.che === 'tieni' && (breccia(b) || !macchine)) c.ordini.fanti = { che: 'assalto' };
+    if (b.scenario === 'fortino') {
+      if (c.ordini.fanti.che === 'tieni' && (b.t > 16 || suo.fuori || !tiratori.length)) c.ordini.fanti = { che: 'assalto' };
+      if (macchine && c.ordini.fanti.che === 'assalto') squadraAllaPorta(b, fanti);
+    } else if (c.ordini.fanti.che === 'tieni' && (breccia(b) || !macchine)) c.ordini.fanti = { che: 'assalto' };
     // La cavalleria aspetta che i fanti siano entrati, ma non per sempre.
     if (breccia(b) ? presi >= 4 || !fanti.length || b.t - Math.max(b.porta.giuA ?? 0, ...b.tratti.map((t) => t.giuA ?? 0)) > 9 : !fanti.length || suo.fuori) lancia();
     return;

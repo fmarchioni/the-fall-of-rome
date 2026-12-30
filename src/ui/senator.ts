@@ -14,7 +14,7 @@ export type Say = (text: string, answers?: Answer[], atOnce?: boolean) => void;
 /** Milliseconds for each letter. */
 const PACE = 32;
 /** How far the jaw drops, in pixels of the painting. */
-const WIDE = 7;
+const WIDE = 9;
 /** Opening of the mouth for a letter, from 0 (closed) to 1. */
 export function opening(letter: string): number {
   if (/[aàoò]/i.test(letter)) return 1;
@@ -26,7 +26,7 @@ export function opening(letter: string): number {
 export function createSenator(host: HTMLElement): Say {
   const art = SENATORI.anicius;
   host.innerHTML = `
-    <svg class="senator-face" viewBox="100 0 660 330" role="img" aria-label="Il senatore Flavio Anicio">
+    <svg class="senator-face" viewBox="0 0 ${ARTE_W} ${ARTE_H}" preserveAspectRatio="xMidYMin slice" role="img" aria-label="Il senatore Flavio Anicio">
       <image href="${art.volto}" width="${ARTE_W}" height="${ARTE_H}" />
       <path d="${art.bocca}" fill="#2a0f0b" visibility="hidden" />
       <image href="${art.mascella}" width="${ARTE_W}" height="${ARTE_H}" />

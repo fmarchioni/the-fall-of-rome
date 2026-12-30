@@ -1,0 +1,83 @@
+@font-face { font-family: 'Cinzel'; src: url('/fonts/Cinzel-Black.woff2') format('woff2'); font-weight: 900; }
+@font-face { font-family: 'Cinzel'; src: url('/fonts/Cinzel-SemiBold.woff2') format('woff2'); font-weight: 600; }
+@font-face { font-family: 'C64 Pro Mono'; src: url('/fonts/C64_Pro_Mono-STYLE.woff2') format('woff2'); }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: #0b0807; }
+
+#intro {
+  --video: min(36vw, 56.25vh); /* il video è 9:16, alto quanto la pagina */
+  --lato: min(100vw - var(--video), 178vh);
+  --u: min(100vw / 1362, 100vh / 862); /* un pixel della schermata del C64, come in c64.ts */
+  position: relative; height: 100vh; overflow: hidden; font-family: 'Cinzel', 'Trajan Pro', 'Times New Roman', serif;
+}
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* La mappa: prima esattamente sotto la vecchia (da 217, 48 a 1203, 598 nella schermata), poi nello spazio a destra del video. */
+.mappa {
+  position: absolute; left: calc(50% + 29 * var(--u)); top: calc(50% - 108 * var(--u)); width: calc(986 * var(--u)); aspect-ratio: 248 / 139.5;
+  transform: translate(-50%, -50%); transition: left 3.2s ease-in-out, top 3.2s ease-in-out, width 3.2s ease-in-out, filter 2s;
+}
+.spostata .mappa { left: calc(50% + var(--video) / 2); top: 50%; width: calc(var(--lato) - 1.5rem); }
+.racconto .mappa { filter: brightness(0.22); }
+.mappa img { display: block; width: 100%; height: 100%; border-radius: 6px; box-shadow: 0 0 60px rgb(0 0 0 / 0.8); }
+
+video {
+  position: absolute; left: 0; top: 0; width: var(--video); height: 100%; object-fit: cover;
+  -webkit-mask-image: linear-gradient(to right, #000 86%, transparent); mask-image: linear-gradient(to right, #000 86%, transparent);
+}
+
+.titolo {
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+  opacity: 0; visibility: hidden; transform: scale(0.94); transition: opacity 2s, visibility 0s 2s, transform 6s ease-out;
+}
+.titolo.visibile { opacity: 1; visibility: visible; transform: none; transition: opacity 3s, visibility 0s, transform 6s ease-out; }
+/* Alla fine arriva da lontano e cresce fino alla sua misura. */
+.fine .titolo.visibile { animation: avvicina 5s cubic-bezier(0.2, 0.6, 0.3, 1) both; }
+@keyframes avvicina { from { transform: scale(0.04); opacity: 0; } 20% { opacity: 1; } to { transform: none; opacity: 1; } }
+h1, .domanda { margin: 0; filter: drop-shadow(0 0.02em 0.02em #000) drop-shadow(0 0 0.12em rgb(0 0 0 / 0.95)) drop-shadow(0 0 0.3em rgb(0 0 0 / 0.8)); }
+h1 {
+  display: flex; flex-direction: column; font-weight: 900; font-size: min(8.4vw, 17vh); line-height: 1.1; color: #c8140f; white-space: nowrap;
+  -webkit-text-stroke: 0.012em #ffd98a; paint-order: stroke fill;
+}
+.anno { font-size: 0.8em; }
+/* Solo alla fine, sotto il titolo. */
+.domanda, .entra { display: none; }
+.fine .domanda { display: block; margin-top: 3vh; padding: 0.5em 1em; font-weight: 900; font-size: min(2.7vw, 5vh); color: #ffe2a6; background: rgb(10 6 5 / 0.72); border-radius: 6px; }
+.fine .entra {
+  display: block; margin-top: 4vh; padding: 0.7em 1.8em; border: 1px solid #d9a441; border-radius: 4px; font-weight: 900; font-size: 1.25rem;
+  color: #ffe2a6; background: rgb(60 8 5 / 0.92); text-decoration: none; transition: background 0.2s;
+}
+.entra:hover, .entra:focus-visible { background: #8f130d; }
+
+/* Il racconto, accanto al video: ogni paragrafo compare quando è il suo momento, poi la pagina sparisce. */
+.pagina {
+  position: absolute; left: calc(var(--video) + 3vw); right: 4vw; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.1em;
+  font-weight: 600; font-size: min(2vw, 3.9vh); line-height: 1.5; color: #ffeccb; text-shadow: 0 0.06em 0.15em #000, 0 0 0.6em #000;
+  opacity: 0; visibility: hidden; transition: opacity 1.1s, visibility 0s 1.1s;
+}
+.pagina.aperta { opacity: 1; visibility: visible; transition: opacity 1.5s, visibility 0s; }
+.pagina h2 { margin: 0; font-weight: 900; font-size: 2.1em; line-height: 1.1; color: #e0231b; }
+.pagina p { margin: 0; opacity: 0; filter: blur(6px); transition: opacity 2.2s, filter 2.2s; }
+.pagina p.letta { opacity: 1; filter: none; }
+.pagina .forte { font-weight: 900; color: #ffc65c; }
+
+.audio, .salta { position: absolute; right: 1.2rem; margin: 0; padding: 0.4em 0.9em; font: 0.95rem Georgia, serif; color: #ffe2a6; background: rgb(0 0 0 / 0.7); border-radius: 4px; }
+.audio { top: 1rem; }
+.salta { bottom: 1rem; text-decoration: none; opacity: 0.75; }
+.salta:hover, .salta:focus-visible { opacity: 1; }
+.fine .salta { display: none; }
+
+/* Uscita verso il gioco: un velo nero, in 2,5 secondi come la musica (USCITA in main.ts). */
+#intro::after { content: ''; position: absolute; inset: 0; z-index: 9; background: #000; opacity: 0; pointer-events: none; transition: opacity 2.4s ease-in; }
+#intro.uscita::after { opacity: 1; pointer-events: auto; }
+
+/* Finestra verticale: video a tutta pagina, con mappa e testi sopra. */
+@media (max-aspect-ratio: 1/1) {
+  #intro { --video: 100vw; }
+  .spostata .mappa { left: 50%; top: 80%; width: 94vw; }
+  .racconto video { filter: brightness(0.3); }
+  h1 { font-size: 11vw; white-space: normal; }
+  .pagina { left: 6vw; right: 6vw; font-size: min(4.4vw, 2.6vh); }
+  .fine .domanda { font-size: 5vw; }
+}
+@media (prefers-reduced-motion: reduce) { .mappa, .titolo { transition-duration: 0s; } .fine .titolo.visibile { animation: none; } }

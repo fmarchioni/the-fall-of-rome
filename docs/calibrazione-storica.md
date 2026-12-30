@@ -64,7 +64,7 @@ I valori sono tarati su chi usa "Auto" e affida le battaglie ai legati. "Auto" t
 
 Col nuovo motore i Romani perdono meno uomini quando vincono, e le statiche si reclutano senza togliere mobili (4 monete):
 senza ritocchi l'impero sarebbe caduto in media nel 514 invece che nel 490. Orde ritoccate (`HISTORY.engaged`):
-Gallia da 0,035 a 0,057, Tracia da 0,1 a 0,17, Italia da 0,022 a 0,024. La `tenacia` di chi difende le mura è 1.
+Gallia da 0,035 a 0,057, Tracia da 0,1 a 0,17, Italia da 0,022 a 0,024. La `tenacia` di chi difende le mura è 1 (poi 1,12, da quando i fanti barbari aspettano fuori tiro: su 161 battaglie uguali 93 vittorie contro 94 di prima).
 
 Verifica a battaglie vere (30 partite, politica `corrompi`, legati): **10,10 province romane nel 450** (da 8 a 11), di cui 7,70 senza
 nemici; caduta media nel 483. Prima delle modifiche (60 partite): 10,32, 7,58 e 490. Conquiste a battaglie vere, 8 partite per

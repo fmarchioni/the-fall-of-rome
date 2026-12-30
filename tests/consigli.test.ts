@@ -99,7 +99,8 @@ describe('the battle of the legates told in bars', () => {
   it('ends as the one played at once, and nobody comes back to life', () => {
     const f: ForcesSnapshot = { mob: 4, stat: 2, cav: 1, aux: 2, tribes: tribes({ VANDALI: 10, PICTI: 6 }), armenii: 0, persii: 0 };
     const told = battagliaDiCampagna(f, 7), played = battagliaDiCampagna(f, 7);
-    const { schiere, quadri } = cronaca(told);
+    const { schiere, quadri, morale } = cronaca(told);
+    expect(morale.length).toBe(quadri.length);
     affidaAiLegati(played);
     expect(esitoCampagna(told, f)).toEqual(esitoCampagna(played, f));
     expect(schiere.map((x) => x.chi).sort()).toEqual(['aux', 'cav', 'mob', 'picti', 'stat', 'vandali']);

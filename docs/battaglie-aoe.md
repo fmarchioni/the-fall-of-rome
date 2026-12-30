@@ -489,5 +489,7 @@ Richiesta dell'utente (2026-12-26), sul modello della città di Alto Medioevo: c
 - **La grafica:** `fortezza-romana/` è disegnata da questo progetto (`npm run fortezza`, meno di un minuto; codice in `tools/soldati/fortezza.ts` e
   `macchine.ts`). Il modello, scelto dall'utente, è Porta San Sebastiano nelle Mura Aureliane: cortina di mattoni ocra, basamento di travertino, torri tonde
   su base quadrata, finestrelle ad arco, merli dalla cima tonda. I crolli hanno 26 fotogrammi. Non legge file di AoE.
+- **I fanti barbari** aspettano la breccia al loro posto, fuori dal tiro di torri e mura, finché una macchina lavora; gli arcieri vengono avanti.
+  Ogni tanto una squadra (25-45% dei fanti) corre a battere la porta a mano, e torna indietro se ne cade metà (`SQUADRA` in `sim.ts`).
 - **Taratura:** `bilancia.ts` (16 battaglie per prova) ha dato gli attaccanti proposti; la tabella delle probabilità in `campagna.ts`
   viene da 1.693 battaglie di `campione.ts`. A forze pari i legati vincono circa 3 assedi su 4 e 2 battaglie in campo aperto su 5.

@@ -55,7 +55,7 @@ export const COMBAT = {
   cambio: { durata: 4, coesione: 8, attacco: 0.85 },
   forza: { fanti: 1, tiratori: 0.7, cavalieri: 1.5, macchine: 0 },
   /** Chi difende le mura da dentro subisce i colpi divisi per tanto: è la manopola degli assedi. */
-  tenacia: { campo: 1, fortino: 1, conquista: 1 },
+  tenacia: { campo: 1, fortino: 1.12, conquista: 1 },
   /** Con almeno tanti uomini in più, una sortita non fa perdere la tenacia. */
   superiori: 1.1,
 };

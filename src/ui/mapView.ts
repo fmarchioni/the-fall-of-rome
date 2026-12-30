@@ -16,6 +16,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
 const SEA = -1;
 const NEUTRAL = -2;
+/** The painting and the pieces are still sharp at twice their size. */
+const MAX_ZOOM = 2;
 
 function cell(x: number, y: number): number {
   if (x < 0 || y < 0 || x >= MAP_WIDTH || y >= MAP_HEIGHT) return SEA;
@@ -96,6 +98,10 @@ export interface MapView {
   light(shown: number | null, marked: readonly number[]): void;
   fromClient(clientX: number, clientY: number): Point;
   toClient(p: Point): Point;
+  /** Back to the whole map. */
+  whole(): void;
+  /** Called when the view zooms or slides. */
+  onView(f: () => void): void;
 }
 
 export function createMapView(onSelect: (province: number) => void, onHover: (province: number | null) => void): MapView {
@@ -210,9 +216,59 @@ export function createMapView(onSelect: (province: number) => void, onHover: (pr
     return b;
   }
 
+  // ---- Zoom with the wheel, around the pointer; when zoomed the map slides by dragging it.
+  let zoom = 1, left = 0, top = 0;
+  const viewed: (() => void)[] = [];
+  /** Shows the map at this zoom with the point `at` where it is now on the screen, moved by `by` map cells. */
+  function view(z: number, at: Point = { x: 0, y: 0 }, by: Point = { x: 0, y: 0 }): void {
+    const k = zoom / z;
+    const inside = (v: number, size: number) => Math.min(size - size / z, Math.max(0, v));
+    left = inside(at.x - (at.x - left) * k + by.x, MAP_W);
+    top = inside(at.y - (at.y - top) * k + by.y, MAP_H);
+    zoom = z;
+    root.setAttribute('viewBox', `${left} ${top} ${MAP_W / z} ${MAP_H / z}`);
+    root.classList.toggle('zoomed', z > 1);
+    viewed.forEach((f) => f());
+  }
+  const fromClient = (x: number, y: number): Point => {
+    const p = new DOMPoint(x, y).matrixTransform(root.getScreenCTM()!.inverse());
+    return { x: p.x, y: p.y };
+  };
+  root.addEventListener('wheel', (e) => {
+    // Pixels, lines or pages, depending on the browser; one notch is about 20%.
+    const turn = Math.max(-200, Math.min(200, e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 100 : 1)));
+    let z = Math.min(MAX_ZOOM, Math.max(1, zoom * Math.exp(-turn * 0.0018)));
+    if (z < 1.03) z = 1;
+    if (z === zoom && z === 1) return; // the whole map is already in view: the page scrolls
+    e.preventDefault();
+    if (z !== zoom) view(z, fromClient(e.clientX, e.clientY));
+  }, { passive: false });
+  let slide: { x: number; y: number; moved: boolean } | null = null;
+  root.addEventListener('pointerdown', (e) => {
+    slide = null;
+    if (zoom > 1 && e.button === 0 && !(e.target as Element).closest('.soldier:not(.fixed)')) slide = { x: e.clientX, y: e.clientY, moved: false };
+  });
+  addEventListener('pointermove', (e) => {
+    if (!slide) return;
+    if (!(e.buttons & 1)) { root.classList.remove('sliding'); slide = null; return; }
+    if (!slide.moved && Math.hypot(e.clientX - slide.x, e.clientY - slide.y) < 5) return;
+    const a = fromClient(slide.x, slide.y), b = fromClient(e.clientX, e.clientY);
+    slide = { x: e.clientX, y: e.clientY, moved: true };
+    root.classList.add('sliding');
+    view(zoom, undefined, { x: a.x - b.x, y: a.y - b.y });
+  });
+  addEventListener('pointerup', () => root.classList.remove('sliding'));
+  // The click that ends a slide chooses nothing.
+  root.addEventListener('click', (e) => {
+    if (slide?.moved) e.stopPropagation();
+    slide = null;
+  }, true);
+
   return {
     root,
     pieces,
+    whole: () => view(1),
+    onView: (f) => void viewed.push(f),
     anchor,
     routePoint,
     light(shown, marked) {
@@ -225,10 +281,7 @@ export function createMapView(onSelect: (province: number) => void, onHover: (pr
       const path = document.elementsFromPoint(x, y).find((e) => e.classList.contains('province') && root.contains(e));
       return path ? Number(path.getAttribute('data-id')) : null;
     },
-    fromClient(x, y) {
-      const p = new DOMPoint(x, y).matrixTransform(root.getScreenCTM()!.inverse());
-      return { x: p.x, y: p.y };
-    },
+    fromClient,
     toClient(q) {
       const p = new DOMPoint(q.x, q.y).matrixTransform(root.getScreenCTM()!);
       return { x: p.x, y: p.y };

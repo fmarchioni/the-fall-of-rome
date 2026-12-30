@@ -54,9 +54,6 @@ export interface Move {
 
 export interface CardRow {
   kind: Piece;
-  /** Set for a second row about the same kind. */
-  key?: string;
-  title?: string;
   n: number;
   note: string;
   /** Missing when not possible now. */
@@ -225,6 +222,14 @@ export function createMapSoldiers(map: MapView, host: HTMLElement, onPick: (from
     box.replaceChildren();
   }
 
+  // The two windows follow their province when the map zooms or slides.
+  let placeCard = () => {};
+  let placeBox = () => {};
+  map.onView(() => {
+    if (!card.hidden) placeCard();
+    if (!box.hidden) placeBox();
+  });
+
   function openCard(id: number | null): void {
     const content = id === null ? null : board?.card?.(id);
     const focus = opened === id ? card.querySelector<HTMLElement>(':focus')?.dataset : undefined;
@@ -235,8 +240,8 @@ export function createMapSoldiers(map: MapView, host: HTMLElement, onPick: (from
     const name = provinceName(id);
     card.innerHTML = `<header><strong>${name}</strong><button type="button" data-close aria-label="Chiudi">✕</button></header>
       <p class="card-money" aria-live="polite"><svg viewBox="-5 -6.8 10 7.2" aria-hidden="true"></svg>Denaro <strong>${content.money}</strong></p>
-      ${content.rows.map((r) => `<section class="${r.n || r.plus ? '' : 'off'}"><svg viewBox="-8.6 -17 17.2 17.6" aria-hidden="true" data-draw="${r.kind}"></svg><div><h3>${r.title ?? KIND_LABEL[r.kind]}</h3>
-        <div class="move-count"><button type="button" data-kind="${r.key ?? r.kind}" data-by="minus" aria-label="${r.title ?? KIND_LABEL[r.kind]}: una di meno"${r.minus ? '' : ' disabled'}>−</button><output>${r.n}</output><button type="button" data-kind="${r.key ?? r.kind}" data-by="plus" aria-label="${r.title ?? KIND_LABEL[r.kind]}: una di più"${r.plus ? '' : ' disabled'}>+</button></div></div>
+      ${content.rows.map((r) => `<section class="${r.n || r.plus ? '' : 'off'}"><svg viewBox="-8.6 -17 17.2 17.6" aria-hidden="true" data-draw="${r.kind}"></svg><div><h3>${KIND_LABEL[r.kind]}</h3>
+        <div class="move-count"><button type="button" data-kind="${r.kind}" data-by="minus" aria-label="${KIND_LABEL[r.kind]}: una di meno"${r.minus ? '' : ' disabled'}>−</button><output>${r.n}</output><button type="button" data-kind="${r.kind}" data-by="plus" aria-label="${KIND_LABEL[r.kind]}: una di più"${r.plus ? '' : ' disabled'}>+</button></div></div>
         <small>${r.note}</small></section>`).join('')}`;
     card.querySelector('.card-money svg')!.append(figure('coin'));
     card.querySelectorAll<SVGElement>('[data-draw]').forEach((g) => g.append(figure(g.dataset.draw as Piece)));
@@ -244,15 +249,18 @@ export function createMapSoldiers(map: MapView, host: HTMLElement, onPick: (from
       const b = (e.target as HTMLElement).closest('button');
       if (!b) return;
       if (b.dataset.close !== undefined) return openCard(null);
-      content.rows.find((r) => (r.key ?? r.kind) === b.dataset.kind)?.[b.dataset.by as 'minus' | 'plus']?.();
+      content.rows.find((r) => r.kind === b.dataset.kind)?.[b.dataset.by as 'minus' | 'plus']?.();
     };
     // Beside the province, on the side with more room.
-    const at = map.toClient(map.anchor(id));
-    const area = host.getBoundingClientRect();
-    const x = at.x - area.left;
-    const left = x + 48 + card.offsetWidth < area.width ? x + 48 : x - 48 - card.offsetWidth;
-    card.style.left = `${Math.max(4, left)}px`;
-    card.style.top = `${Math.max(4, Math.min(at.y - area.top - card.offsetHeight / 2, area.height - card.offsetHeight - 4))}px`;
+    placeCard = () => {
+      const at = map.toClient(map.anchor(id));
+      const area = host.getBoundingClientRect();
+      const x = at.x - area.left;
+      const left = x + 48 + card.offsetWidth < area.width ? x + 48 : x - 48 - card.offsetWidth;
+      card.style.left = `${Math.max(4, Math.min(left, area.width - card.offsetWidth - 4))}px`;
+      card.style.top = `${Math.max(4, Math.min(at.y - area.top - card.offsetHeight / 2, area.height - card.offsetHeight - 4))}px`;
+    };
+    placeCard();
     // The same button keeps the focus after a change, or the other one when it is no longer possible.
     const again = focus && card.querySelector<HTMLButtonElement>(`[data-kind="${focus.kind}"][data-by="${focus.by}"]:not(:disabled), [data-kind="${focus.kind}"]:not(:disabled)`);
     (again || card.querySelector<HTMLButtonElement>('[data-kind]:not(:disabled), button'))?.focus({ preventScroll: true });
@@ -393,11 +401,14 @@ export function createMapSoldiers(map: MapView, host: HTMLElement, onPick: (from
     };
     show();
     box.hidden = false;
-    const at = map.toClient(map.anchor(to));
-    const area = host.getBoundingClientRect();
-    const place = (v: number, size: number, room: number) => Math.max(4, Math.min(v, room - size - 4));
-    box.style.left = `${place(at.x - area.left + 24, box.offsetWidth, area.width)}px`;
-    box.style.top = `${place(at.y - area.top + 12, box.offsetHeight, area.height)}px`;
+    placeBox = () => {
+      const at = map.toClient(map.anchor(to));
+      const area = host.getBoundingClientRect();
+      const place = (v: number, size: number, room: number) => Math.max(4, Math.min(v, room - size - 4));
+      box.style.left = `${place(at.x - area.left + 24, box.offsetWidth, area.width)}px`;
+      box.style.top = `${place(at.y - area.top + 12, box.offsetHeight, area.height)}px`;
+    };
+    placeBox();
     box.querySelector<HTMLButtonElement>('[data-ok]')!.focus();
   }
 

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="it" data-home="classic">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Fall of Rome 2027 - Classic</title>
+    <link rel="stylesheet" href="/src/ui/style.css" />
+    <script>
+      // Arrivando dall'introduzione il gioco emerge dal nero (style.css).
+      try {
+        if (sessionStorage.getItem('da-intro')) document.documentElement.classList.add('da-intro');
+        sessionStorage.removeItem('da-intro');
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="musica/musica.js"></script>
+    <script type="module" src="/src/ui/main.ts"></script>
+  </body>
+</html>

@@ -1,12 +1,15 @@
-// Musica di sottofondo: due scalette (campagna e battaglia) scritte in musica/musica.js.
-// I cambi sono in dissolvenza: il brano che esce cala mentre l'altro sale. Tornando alla
-// campagna la musica riprende da dove era. Un brano di battaglia può avere un'attesa: i primi secondi
-// suonano mentre si decide (trattative), poi silenzio; se si combatte il brano prosegue da lì. Senza file, o senza audio, il gioco è muto.
+// Musica di sottofondo: tre scalette scritte in musica/musica.js.
+// I cambi sono in dissolvenza: il brano che esce cala mentre l'altro sale. Campagna e guerra riprendono
+// da dove erano, la battaglia ricomincia ogni volta. Un brano di battaglia può avere un'attesa: i primi secondi suonano
+// mentre il giocatore decide, poi silenzio; quando si combatte si parte da lì. Senza file, o senza audio, il gioco è muto.
 
-/** `legati`: le battaglie guidate dai legati, viste dalla mappa; hanno una scaletta loro. */
-export type Scena = 'campagna' | 'attesa' | 'battaglia' | 'legati';
+/**
+ * `guerra`: la fase dei combattimenti, con le marce e le battaglie dei legati. `attesa` e `battaglia`: quelle che guida il
+ * giocatore, prima (trattative) e durante lo scontro; usano la stessa scaletta.
+ */
+export type Scena = 'campagna' | 'guerra' | 'attesa' | 'battaglia';
 
-interface Config { campagna: string[]; battaglia: string[]; legati: string[]; attesa: Record<string, number>; volumeCampagna: number; volumeBattaglia: number; dissolvenza: number }
+interface Config { campagna: string[]; guerra: string[]; battaglia: string[]; attesa: Record<string, number>; volumeCampagna: number; volumeGuerra: number; volumeBattaglia: number; dissolvenza: number }
 
 /** Quota di volume (0-1) dopo `dt` secondi, verso l'obiettivo. */
 export function sfuma(quota: number, su: boolean, dt: number, durata: number): number {
@@ -21,8 +24,8 @@ export function leggiConfig(c: unknown): Config {
   const numero = (v: unknown, base: number, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : base);
   const attesa = Object.fromEntries(Object.entries((o.attesa ?? {}) as Record<string, unknown>).filter((x): x is [string, number] => typeof x[1] === 'number' && Number.isFinite(x[1]) && x[1] > 0));
   return {
-    campagna: lista(o.campagna), battaglia: lista(o.battaglia), legati: lista(o.legati), attesa,
-    volumeCampagna: numero(o.volumeCampagna, 0.5, 1), volumeBattaglia: numero(o.volumeBattaglia, 0.35, 1), dissolvenza: numero(o.dissolvenza, 2.5, 15),
+    campagna: lista(o.campagna), guerra: lista(o.guerra), battaglia: lista(o.battaglia), attesa,
+    volumeCampagna: numero(o.volumeCampagna, 0.5, 1), volumeGuerra: numero(o.volumeGuerra, 0.4, 1), volumeBattaglia: numero(o.volumeBattaglia, 0.35, 1), dissolvenza: numero(o.dissolvenza, 2.5, 15),
   };
 }
 
@@ -42,7 +45,7 @@ interface Voce {
   via?: boolean;
 }
 
-/** Secondi in cui entra l'attesa, e in cui le subentra la battaglia: pochi, perché è lo stesso brano. */
+/** Secondi in cui entra l'attesa, e in cui le subentra il combattimento: pochi, perché è lo stesso brano. */
 const ENTRA = 1, STACCO = 0.5;
 
 const CHIAVE = 'fall-of-rome-musica';
@@ -52,12 +55,11 @@ class Musica {
   private cfg = leggiConfig((globalThis as { MUSICA?: unknown }).MUSICA);
   /** I brani che suonano o stanno sfumando; al massimo uno per scena resta in pausa. */
   private voci: Voce[] = [];
-  private indice = { campagna: 0, battaglia: 0, legati: 0 };
+  private indice = { campagna: 0, guerra: 0, battaglia: 0 };
   /** Il brano di cui si è sentita l'attesa: è quello che continua se si combatte. */
   private annunciato?: string;
   private rotti = new Set<string>();
   private scena?: Scena;
-  private attesa = 0;
   private timer = 0;
   private prima = 0;
   attiva = true;
@@ -66,31 +68,23 @@ class Musica {
     try { this.attiva = localStorage.getItem(CHIAVE) !== 'no'; } catch { /* preferenza facoltativa */ }
   }
   /** C'è almeno un brano da suonare. */
-  get presente(): boolean { return this.cfg.campagna.length + this.cfg.battaglia.length > 0; }
+  get presente(): boolean { return this.cfg.campagna.length + this.cfg.guerra.length + this.cfg.battaglia.length > 0; }
 
-  /** Cambia scena. Fra due battaglie di fila non torna alla musica di campagna: aspetta un attimo. */
+  /** Cambia scena; se è già quella, il brano continua. */
   vai(scena: Scena): void {
-    clearTimeout(this.attesa);
-    // Senza un brano con l'attesa, durante le trattative resta la musica di campagna.
-    if (scena === 'attesa' && !this.scaletta('attesa').length) scena = 'campagna';
-    const cambia = () => {
-      if (scena === 'attesa' || scena !== this.scena) for (const v of this.voci) if (this.cfg.attesa[v.nome]) {
-        v.via = true;
-        v.su = false;
-        if (v.scena === 'attesa' && scena === 'battaglia') v.cala = STACCO;
-      }
-      this.scena = scena;
-      this.avvia();
-    };
-    if (this.scena && this.scena !== 'campagna' && scena === 'campagna') this.attesa = window.setTimeout(cambia, 1200);
-    else cambia();
+    // Senza un brano con l'attesa, mentre si decide resta la musica di guerra.
+    if (scena === 'attesa' && !this.scaletta('attesa').length) scena = 'guerra';
+    if (scena === this.scena) return;
+    for (const v of this.voci) if (v.scena === 'attesa' || v.scena === 'battaglia') {
+      v.via = true;
+      v.cala = v.scena === 'attesa' && scena === 'battaglia' ? STACCO : this.cfg.dissolvenza;
+    }
+    this.scena = scena;
+    this.avvia();
   }
 
-  /** Un'altra battaglia sta per cominciare: non tornare intanto alla musica di campagna. */
-  trattieni(): void { clearTimeout(this.attesa); }
-
   private scaletta(scena: Scena): string[] {
-    const buoni = (scena === 'campagna' ? this.cfg.campagna : scena === 'legati' && this.cfg.legati.length ? this.cfg.legati : this.cfg.battaglia).filter((f) => !this.rotti.has(f));
+    const buoni = this.cfg[scena === 'attesa' ? 'battaglia' : scena].filter((f) => !this.rotti.has(f));
     return scena === 'attesa' ? buoni.filter((f) => this.cfg.attesa[f]) : buoni;
   }
 
@@ -112,16 +106,16 @@ class Musica {
   }
 
   private prossimo(scena: Scena): void {
-    const lista = this.scaletta(scena), quale = scena === 'attesa' ? 'battaglia' : scena;
+    const lista = this.scaletta(scena), d = this.cfg.dissolvenza;
     if (!lista.length) return;
     const seguito = scena === 'battaglia' && this.annunciato && lista.includes(this.annunciato) ? this.annunciato : undefined;
-    const nome = seguito ?? lista[this.indice[quale]++ % lista.length], attesa = this.cfg.attesa[nome];
+    const nome = seguito ?? lista[this.indice[scena === 'attesa' ? 'battaglia' : scena]++ % lista.length], attesa = this.cfg.attesa[nome];
     this.annunciato = scena === 'attesa' ? nome : undefined;
     // Il tratto da suonare sta nell'indirizzo: così il browser si ferma da solo al secondo giusto.
-    const audio = new Audio(`musica/${encodeURIComponent(nome)}${!attesa || scena === 'campagna' || scena === 'legati' ? '' : scena === 'attesa' ? `#t=0,${attesa}` : `#t=${attesa}`}`);
+    const tratto = !attesa ? '' : scena === 'attesa' ? `#t=0,${attesa}` : scena === 'battaglia' ? `#t=${attesa}` : '';
+    const audio = new Audio(`musica/${encodeURIComponent(nome)}${tratto}`);
     audio.volume = 0;
-    const d = this.cfg.dissolvenza;
-    const v: Voce = { audio, nome, scena, quota: 0, su: true, sale: scena === 'attesa' ? Math.min(d, ENTRA) : seguito ? Math.min(d, STACCO) : d, cala: d, fine: scena === 'attesa' ? attesa : undefined };
+    const v: Voce = { audio, nome, scena, quota: 0, su: true, sale: scena === 'attesa' ? Math.min(d, ENTRA) : scena === 'battaglia' && attesa ? Math.min(d, STACCO) : d, cala: d, fine: scena === 'attesa' ? attesa : undefined };
     audio.addEventListener('error', () => {
       console.warn(`Musica: non riesco a leggere musica/${nome}`);
       this.rotti.add(nome);
@@ -159,7 +153,7 @@ class Musica {
       if (v.su && !v.fine && (a.ended || (Number.isFinite(resta) && resta <= d))) { v.su = false; this.prossimo(v.scena); }
       v.quota = sfuma(v.quota, v.su, dt, v.su ? v.sale : v.cala);
       // Radice: a metà dissolvenza la somma dei due brani suona piena, senza un buco.
-      a.volume = Math.sqrt(v.quota) * (v.scena === 'campagna' ? this.cfg.volumeCampagna : this.cfg.volumeBattaglia);
+      a.volume = Math.sqrt(v.quota) * { campagna: this.cfg.volumeCampagna, guerra: this.cfg.volumeGuerra, attesa: this.cfg.volumeBattaglia, battaglia: this.cfg.volumeBattaglia }[v.scena];
       if (v.su || v.quota > 0) continue;
       const quasiFinito = v.via || a.ended || !(a.duration - a.currentTime > d + 1);
       a.pause();
