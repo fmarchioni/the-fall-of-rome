@@ -133,8 +133,8 @@ export function signTreaty(s: GameState, province: number, t: Treaty, events: Ga
   if (t.kind === 'tribute') pact({ kind: 'tribute', until: s.year + YEAR_STEP });
   else if (t.kind === 'annual') pact({ kind: 'annual', until: FOREVER, price: nextPrice(t.foe, price), everywhere: t.foe.kind === 'empire' });
   else if (t.kind === 'foedus') {
-    const { share, risk } = termsFor(s, province, t.foe, 'foedus') ?? {};
-    pact({ kind: 'foedus', until: FOREVER, ...(share ? { share } : {}), ...(risk ? { risk } : {}) });
+    const { share, risk, guard } = termsFor(s, province, t.foe, 'foedus') ?? {};
+    pact({ kind: 'foedus', until: FOREVER, ...(share ? { share } : {}), ...(risk ? { risk } : {}), ...(guard ? { guard } : {}) });
   } else if (t.kind === 'office' || t.kind === 'market') pact({ kind: t.kind, until: s.year + 2 * YEAR_STEP });
   else if (t.kind === 'huns') {
     event.destroyed = hunsDamage(count);

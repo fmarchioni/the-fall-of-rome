@@ -45,6 +45,9 @@ export const OUTCOME_LABEL: Record<Outcome, string> = {
   'STRATEGIC VICTORY': 'Vittoria strategica',
 };
 
+/** RULE R-36, wherever the player is about to leave Italy without legions. */
+export const ITALY_WARNING = 'Se a fine turno l’Italia non ha legioni, cade l’impero d’Occidente e la partita finisce.';
+
 const MESSAGES: Record<string, string> = {
   'THERE IS NOT ENOUGH MONEY FOR THAT.': 'Non c’è abbastanza denaro.',
   'NOT ENOUGH MOBILE LEGIONS AVAILABLE.': 'Non ci sono abbastanza legioni mobili.',

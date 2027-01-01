@@ -6,9 +6,11 @@ Riferimento per il giocatore, ricostruito dal programma originale (C64, 1984). P
 
 Comandi l'Impero romano dal 395 al 450 d.C. Le tribù barbariche del nord e gli imperi d'oriente (Armeni e Persiani) premono sui confini. Alla fine della partita conta quante province sono ancora romane e quanto sono libere da nemici.
 
+In modalità **Comandante** (il gioco 2027) la partita arriva al 476 e si giudica in un altro modo: vedi [La caduta dell'Occidente](#la-caduta-delloccidente-solo-comandante-r-36).
+
 ## Il turno
 
-La partita dura **12 turni** di cinque anni ciascuno. Ogni turno ha tre fasi, giocate **una provincia alla volta**, in ordine fisso (Italia, Gallia, Britannia, … Persia):
+La partita dura **12 turni** di cinque anni ciascuno (17 in modalità Comandante). Ogni turno ha tre fasi, giocate **una provincia alla volta**, in ordine fisso (Italia, Gallia, Britannia, … Persia):
 
 1. **Entrate e spese**: incassi, paghi il mantenimento, recluti, trasferisci denaro.
 2. **Movimento**: sposti le forze mobili verso le province confinanti.
@@ -59,6 +61,8 @@ Nel primo turno il mantenimento assorbe quasi tutta l'entrata: per reclutare dev
 - se vinci la provincia resta libera; se perdi o cala la notte resta romana ma contesa;
 - dopo una sconfitta i nemici possono attaccare il forte nello stesso turno: se hanno ancora il 50% delle forze lo fanno una volta su due, col 80% quattro su cinque, e così via. Dopo un pareggio si fermano;
 - finché la provincia è contesa puoi solo difenderla. I popoli in pace con te non la rendono contesa.
+
+**Riparazioni** (solo Comandante, R-35). Se i nemici sfondano il portone della città e la provincia resta romana, la sua **prossima entrata cala di 1 denaro**. Se l’entrata è già zero non si paga niente.
 
 **Nuove conquiste** (solo Comandante, R-33). Sette terre dei barbari si possono prendere davvero:
 
@@ -121,5 +125,59 @@ La partita termina dopo il 12° turno (450 d.C.), o prima se non ti resta nessun
 | 160 o più | Vittoria strategica |
 
 All'inizio le 13 province romane valgono 250 punti.
+
+### Condottieri e momenti storici (solo Comandante)
+
+Prima di una battaglia il pannello dice chi guida il popolo appena arrivato e, in dodici momenti chiave (`src/data/episodes.ts`), che cosa accadde davvero. Se si può intercettare, la domanda nomina il luogo storico ("Vuoi intercettare gli Unni ai Campi Catalaunici?"). È solo presentazione: non cambia forze né regole. Compare soltanto se quel popolo è arrivato in quel turno (`arrivals` nello stato).
+
+Il nome del generale di ogni provincia cambia negli anni (`src/data/generals.ts`): in Italia Stilicone, Costanzo, Felice, Ezio, Ricimero e Oreste. Cambia solo il nome: il ritratto, la scelta del giocatore e il 10% di forza restano. Dove non si conosce nessuno il più vicino resta in carica più a lungo; in Britannia, dopo il 411, i nomi sono della tradizione.
+
+### Il finale (solo Comandante)
+
+Finita la partita si passa a `theend.html?partita=<slot>`, poi al risultato (`?risultato=<slot>`). Il finale non è nella versione distribuita: lì si va subito al risultato.
+
+- **Bilancio** (`src/theend/bilancio.ts`): al massimo due imprese e due rovesci, scelti per peso. Una provincia perduta entro cinque anni dalla data vera conta "come nella storia". Una vittoria non conta se la provincia cade entro dieci anni.
+- **Memoria della partita** (`annals` nello stato, `src/core/annals.ts`): anno di perdita e di riconquista delle province, vittorie contro capi noti o contro le previsioni. Non cambia nessuna regola.
+- **Filmato d'apertura**, primi 31,25 secondi: `finale/inizio-meglio.mp4` se è andata meglio; il risultato "simile" usa tutto `finale_clip.mp4`. Se è andata peggio si passa a una pagina diversa, `theend2.html`, montata sulle scene di `inizio-peggio.mp4`. "Peggio" se l'Italia cade prima del 465 o per una sconfitta strategica o parziale, "meglio" per i successi e la vittoria, "simile" per il risultato storico. Se il file manca resta `finale_clip.mp4`.
+
+### La caduta dell'Occidente (solo Comandante, R-36)
+
+- La partita dura **17 turni**: dopo il 450 si continua fino al 475, che si gioca come **476**.
+- **Se a fine turno in Italia non c'è nessuna legione**, mobile o statica, cade l'impero d'Occidente e la partita finisce in quell'anno. I rinforzi che arrivano nello stesso turno contano. Un'Italia saccheggiata o contesa, ma con almeno una legione, resiste.
+- Se l'Italia è romana nel 476, si stima quanto dura ancora l'Occidente. A 476 si aggiungono gli anni delle province tenute:
+
+| | Italia | Africa | Gallia | Hispania | Illyria | Britannia |
+|---|---:|---:|---:|---:|---:|---:|
+| Libera da nemici | 12 | 55 | 35 | 25 | 20 | 5 |
+| Contesa | 4 | 20 | 12 | 10 | 8 | 2 |
+
+- Terre conquistate, se libere: Helvetia +10, Frisia +5, Caledonia +2, Hibernia +2.
+- Province d'Oriente **perdute**: Thracia −45, Aegyptus −35, Asia −30, Orientis −25, Pontus −15, Macedonia −15, Dacia −10. Se contese, la metà (per difetto). Il risultato non scende sotto il 477.
+- Esito: fino al 450 sconfitta strategica; 451–465 sconfitta parziale; 466–486 risultato storico; 487–526 successo parziale; dal 527 vittoria strategica.
+
+- **Terre a Odoacre:** nel 476 si può cedergli un terzo dell'Italia. La partita non finisce con una caduta, ma l'Occidente dura solo fino al **480**, qualunque cosa resti.
+
+### Il mondo che reagisce (solo Comandante, R-37)
+
+Fonte: `docs/the-fall-of-rome-2027-gemini.md`, sezioni 1, 2 e 6. Dati in `src/data/whatif.ts` e `src/data/talks.ts`. Chi gioca come i Romani veri ritrova il calendario vero (c'è un test).
+
+- **Assalti "e se":** se tieni una provincia che nella storia era già perduta (Britannia, Africa, Hispania, Gallia, Illyria), continuano ad attaccarla. Conquistare Frisia, Caledonia o Hibernia ferma chi parte da lì. Se la Britannia è perduta, Sassoni, Pitti e Scoti vi si stabiliscono come prima.
+- **Effetti domino**, valutati prima degli assalti, con i rinforzi già arrivati. "Libera" = romana e senza stranieri:
+
+| Se… | Allora |
+|---|---|
+| Africa libera | Niente Vandali in Italia; nel 460 vanno in Hispania (16 tribù) |
+| Africa libera e più di 7 legioni in Italia, nel 476 | Odoacre ha 10 tribù invece di 28 |
+| Visigoti battuti in Italia **in campo aperto** sia nel 400 sia nel 405 | Niente Visigoti in Gallia e Hispania dal 410; nel 430 i Vandali in Africa sono 68 invece di 54 |
+| Unni battuti in Illyria e Dacia (440), Thracia e Macedonia (445) | Attila non viene in Occidente; gli Ostrogoti entrano in Illyria già nel 450 (16) |
+| Gallia libera nel 450 | Attila ha 22 tribù invece di 17 |
+| Gallia e Hispania libere dal 455 | I Visigoti non passano i Pirenei; nel 455 premono sulla Gallia (16) |
+| Nel 405 meno di 3 legioni in Gallia / 2 in Britannia / 3 in Italia | Vandali 24 / Sassoni 26 / Alarico 18 |
+| Nel 455 meno di 3 legioni in Italia | Alemanni 18 invece di 8 |
+| Thracia perduta nel 470 | Gli Ostrogoti passano in Asia (20) |
+
+Un avviso "La storia cambia" lo racconta la prima volta. Gli effetti delle conquiste in Helvetia, Moesia e Bosporus sono già nella regola R-33.
+
+- **Trattative dal 455:** Vidimiro (470) si può mandare in Gallia pagando; Ostrogoti in Illyria con un tributo annuo, in Thracia con una carica dal 470; mercato sul Danubio per gli Unni dal 460; i Franchi (Saxones in Gallia) accettano una carica dal 440; grano ai Vandali se l'Africa resiste. In Britannia i Sassoni federati si ribellano più facilmente se le legioni sono meno di 3. Con Genserico in Italia resta solo la corruzione, con poca speranza.
 
 **La storia che hai scritto** (R-34): alla fine una mappa mostra le terre romane e il gioco racconta quanto dura ogni parte dell'Occidente e dell'Oriente. Le legioni raccolte in poche province le fanno durare di più. Non cambia l'esito.

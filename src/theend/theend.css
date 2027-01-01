@@ -1,0 +1,117 @@
+@font-face { font-family: 'Cinzel'; src: url('/fonts/Cinzel-Black.woff2') format('woff2'); font-weight: 900; }
+@font-face { font-family: 'Cinzel'; src: url('/fonts/Cinzel-SemiBold.woff2') format('woff2'); font-weight: 600; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: #000; }
+#fine { position: relative; display: grid; place-items: center; height: 100vh; overflow: hidden; font-family: 'Cinzel', 'Trajan Pro', 'Times New Roman', serif; color: #ffeccb; }
+/* Lo schermo del cinema: 16:9 come il video, al centro del nero. Le misure dentro sono in cqw, centesimi della sua larghezza. */
+.scena { position: relative; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size; background: #000; }
+.scena > * { position: absolute; inset: 0; }
+
+video { width: 100%; height: 100%; object-fit: cover; opacity: 0; filter: contrast(1.06) saturate(1.06); transition: opacity 2.2s ease-in; }
+video.visibile { opacity: 1; transition: opacity 2.6s ease-out; }
+
+/* Il filmato d'apertura sta sopra e se ne va con uno stacco netto. */
+video.apertura:not(.visibile) { transition: none; }
+
+/* La disfatta (theend2.html): stacchi netti, colori spenti; dietro la mappa la scena è ferma e si avvicina piano. */
+[data-finale='peggio'] video { transition: none; filter: contrast(1.08) saturate(0.72) brightness(0.9); }
+[data-finale='peggio'].sulla-mappa video:not(.oriente) { animation: avanza 22s linear both; }
+/* Quando la mappa passa all'Oriente: i legionari con le fiaccole, coi colori vivi del finale lungo. */
+[data-finale='peggio'] video.oriente { filter: contrast(1.06) saturate(1.06); }
+@keyframes avanza { to { transform: scale(1.14); } }
+[data-finale='peggio'] .titolo > .grande { color: #8d1712; -webkit-text-stroke-color: #a98a5a; }
+
+/* Lo zoom nell'occhio (occhio.ts): copre il video senza stacco, perché ne disegna lo stesso fotogramma. */
+.occhio { width: 100%; height: 100%; visibility: hidden; filter: contrast(1.06) saturate(1.06); }
+.occhio.visibile { visibility: visible; }
+
+/* Un'ombra dietro le parole, dalla parte dove compaiono, e i bordi più scuri. */
+.velo { background: radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.55)); }
+.velo::before, .velo::after, .velo { pointer-events: none; }
+.velo::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s; }
+.velo.sinistra::before { opacity: 1; background: linear-gradient(to right, rgb(0 0 0 / 0.72), transparent 62%); }
+.velo.destra::before { opacity: 1; background: linear-gradient(to left, rgb(0 0 0 / 0.78), transparent 66%); }
+.velo.basso::before { opacity: 1; background: linear-gradient(to top, rgb(0 0 0 / 0.9) 14%, transparent 62%); }
+.velo.notte::before { opacity: 1; background: rgb(0 0 0 / 0.55); }
+.velo.centro::before { opacity: 1; background: rgb(0 0 0 / 0.42); }
+
+/* Le bande nere del cinema. */
+.bande { box-shadow: inset 0 3.1cqw 0 #000, inset 0 -3.1cqw 0 #000; pointer-events: none; }
+/* La grana della pellicola: nasconde anche che il video è piccolo. */
+.scena > .grana {
+  inset: -20%; opacity: 0.09; pointer-events: none; animation: grana 0.7s steps(1) infinite;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 0 0 0 -.45'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+@keyframes grana { 0% { transform: none; } 17% { transform: translate(-3%, 4%); } 34% { transform: translate(5%, -2%); } 51% { transform: translate(-6%, -5%); } 68% { transform: translate(2%, 6%); } 85% { transform: translate(6%, 1%); } }
+
+/* Le parole: ognuna esce dalla nebbia, e tutto il quadro si avvicina piano finché resta. */
+.quadro {
+  position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 0.35em; width: 46%; top: 8%; bottom: 8%;
+  font-weight: 600; font-size: 2.3cqw; line-height: 1.25; text-shadow: 0 0.05em 0.12em #000, 0 0 0.7em rgb(0 0 0 / 0.9);
+  opacity: 0; visibility: hidden; transform: scale(0.97); transition: opacity 0.8s, visibility 0s 0.8s, transform 0s 0.8s;
+}
+.quadro.visibile { opacity: 1; visibility: visible; transform: scale(1.03); transition: opacity 0.2s, visibility 0s, transform 7.5s linear; }
+.quadro p { margin: 0; }
+.quadro span { display: inline-block; opacity: 0; filter: blur(0.35em); transform: translateY(0.25em); }
+.quadro.visibile span { opacity: 1; filter: none; transform: none; transition: opacity 1.1s ease-out, filter 1.1s ease-out, transform 1.3s ease-out; transition-delay: calc(var(--n) * 0.13s); }
+.quadro .grande { font-weight: 900; font-size: 2.15em; line-height: 1.08; color: #ffc65c; }
+.quadro .grande { white-space: nowrap; }
+.quadro .cifra { font-size: 4.6em; line-height: 0.95; }
+.quadro .sola { font-size: 1.75em; letter-spacing: 0.06em; }
+.sinistra.quadro { left: 6%; transform-origin: left; }
+.destra.quadro { right: 6%; text-align: right; transform-origin: right; }
+.basso.quadro { left: 8%; width: 84%; text-align: center; justify-content: flex-end; bottom: 9.5%; }
+.centro.quadro { left: 8%; width: 84%; text-align: center; }
+
+/* Il bilancio: due imprese e due rovesci, ognuno con la sua nota. */
+.bilancio.quadro { font-size: 2cqw; gap: 0.15em; }
+.bilancio .grande { margin-top: 0.3em; }
+.bilancio.visibile span { transition-delay: calc(var(--n) * 0.1s); }
+
+/* La mappa: di luce, sospesa sul video, con l'Occidente rosso e l'Oriente d'oro; chi cade avvampa e si spegne. */
+.mappa { opacity: 0; visibility: hidden; transition: opacity 0.9s, visibility 0s 0.9s; }
+.mappa.visibile { opacity: 1; visibility: visible; transition: opacity 1.2s, visibility 0s; }
+.mappa svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: scale(1.04) translate(18%, -6%); transition: transform 5s ease-in-out; }
+.mappa.a-est svg { transform: scale(1.3) translate(-8%, -5%); }
+.mappa path { stroke: #ffd98a; stroke-width: 0.3; fill-opacity: 0.62; }
+.mappa .straniera { fill: #000; fill-opacity: 0.18; stroke: rgb(255 226 166 / 0.3); stroke-width: 0.18; }
+.mappa .ovest { fill: #b3160f; }
+.mappa .est { fill: #c98a1e; }
+.mappa path.caduta { animation: brucia 2.2s ease-out forwards; }
+@keyframes brucia { 0% { fill: #ffd977; fill-opacity: 0.9; } 25% { fill: #ff7a1a; fill-opacity: 0.95; } 100% { fill: #000; fill-opacity: 0.4; stroke: rgb(255 226 166 / 0.3); stroke-width: 0.18; } }
+.mappa text { font-size: 3.4px; font-weight: 900; text-anchor: middle; dominant-baseline: middle; fill: #fff3d6; paint-order: stroke; stroke: #000; stroke-width: 0.8px; stroke-linejoin: round; opacity: 0; }
+.mappa tspan { fill: #ffc65c; }
+.mappa text.caduta { animation: nome 3.2s ease-out forwards; }
+@keyframes nome { 0% { opacity: 0; } 12%, 60% { opacity: 1; } 100% { opacity: 0; } }
+.cronaca { position: absolute; left: 5%; bottom: 8.5%; text-shadow: 0 0 0.3em #000, 0 0 0.8em #000; }
+.cronaca b { display: block; font-size: 9.5cqw; line-height: 0.95; font-weight: 900; font-variant-numeric: tabular-nums; color: #ffeccb; transition: color 0.8s; }
+.cronaca b.fermo { color: #ff4a36; }
+.cronaca p { margin: 0.2em 0 0; font-size: 2.2cqw; font-weight: 600; }
+
+/* The End: sta nella pupilla e cresce con lei; posizione, grandezza e luce le dà main.ts. */
+.titolo.quadro { gap: 1.2cqw; }
+.titolo.quadro, .titolo.quadro.visibile { transition: none; }
+.titolo > .grande { font-size: 13cqw; color: #c8140f; white-space: nowrap; -webkit-text-stroke: 0.012em #ffd98a; paint-order: stroke fill; }
+.titolo.quadro span { opacity: 1; filter: none; transform: none; transition: none !important; }
+.crediti { position: relative; font-size: 3.4cqw; }
+.dopo { position: absolute; left: 0; right: 0; top: 100%; font-size: 2.4cqw; opacity: 0; transition: opacity 1.5s; }
+.crediti.visibile .dopo { opacity: 1; }
+.crediti .piccolo { margin-top: 0.4em; font-size: 0.6em; color: #d9c7a3; }
+.azioni { margin-top: 1.6em !important; font-size: max(0.62em, 14px); opacity: 0; visibility: hidden; transition: opacity 1.5s, visibility 0s; }
+.conclusa .azioni { opacity: 1; visibility: visible; }
+.azioni a, .azioni button, .avvia { display: inline-block; margin: 0 0.5em; padding: 0.6em 1.5em; border: 1px solid #d9a441; border-radius: 4px; font: 900 1em 'Cinzel', serif; color: #ffe2a6; background: rgb(60 8 5 / 0.92); text-decoration: none; cursor: pointer; transition: background 0.2s; }
+.azioni a:hover, .azioni a:focus-visible, .azioni button:hover, .azioni button:focus-visible, .avvia:hover, .avvia:focus-visible { background: #8f130d; }
+.avvia { position: absolute; font-size: 1.4rem; }
+.avvia[hidden] { display: none; }
+
+.salta { position: absolute; right: 1.2rem; bottom: 1rem; padding: 0.3em 0.8em; font: 0.9rem Georgia, serif; color: #ffe2a6; background: rgb(0 0 0 / 0.6); border-radius: 4px; text-decoration: none; opacity: 0.45; }
+.salta:hover, .salta:focus-visible { opacity: 1; }
+.conclusa .salta { display: none; }
+
+/* Uscita: un velo nero, in 2,5 secondi come la musica (USCITA in main.ts). */
+#fine::after { content: ''; position: absolute; inset: 0; z-index: 9; background: #000; opacity: 0; pointer-events: none; transition: opacity 2.4s ease-in; }
+#fine.uscita::after { opacity: 1; pointer-events: auto; }
+
+/* Finestra stretta: parole più grandi. */
+@media (max-width: 700px) { .quadro { font-size: 3cqw; } .cronaca p { font-size: 3.2cqw; } }
+@media (prefers-reduced-motion: reduce) { .grana { animation: none !important; } .quadro, .quadro.visibile, .mappa svg { transition-duration: 0.2s; } .mappa svg, .mappa.a-est svg { transform: none; } }

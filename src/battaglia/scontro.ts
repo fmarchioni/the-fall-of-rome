@@ -2,20 +2,22 @@
 // pagina di prova (main.ts) e la campagna in modalità comandante (src/ui/battle/commandBattle.ts).
 import { cambiaSoldati, Campo, precarica, stileSoldati } from './campo';
 import { fazione } from './dati';
-import { attacca, batti, breccia, consiglio, dentro, faiTestuggine, manda, nuovaBattaglia, passo, PASSO, puoUscire, repartoDiTipo, schieraArcieri, schieraFanti, testuggine, TESTUGGINE, type Battaglia, type Comando, type Formazione, type Mira, type Omino, type PostoArcieri, type Preparazione, type Reparto } from './sim';
+import { attacca, batti, breccia, consiglio, dentro, faiTestuggine, manda, nuovaBattaglia, passo, PASSO, repartoDi, repartoDiTipo, separaLancieri, schieraArcieri, schieraFanti, testuggine, TESTUGGINE, type Battaglia, type Comando, type Formazione, type Mira, type Omino, type PostoArcieri, type Preparazione, type Reparto } from './sim';
 import { musica } from '../musica';
-import { Suoni } from './suoni';
+import { Scontro, Suoni, Urto } from './suoni';
 import type { Punto } from './vedute';
 
 const suoni = new Suoni();
 
-/** I reparti della pulsantiera, coi tasti 1-4, e che cosa fa un clic sul campo quando sono scelti. */
+/** I reparti della pulsantiera, coi tasti 1-5, e che cosa fa un clic sul campo quando sono scelti. */
 const REPARTI: [Reparto, string, string][] = [
   ['fanti', 'Fanti', 'cliccate un nemico per attaccarlo, il terreno per spostarvi'],
   ['tiratori', 'Arcieri', 'cliccate chi colpire, o il terreno per spostarli'],
   ['cavalieri', 'Cavalleria', 'cliccate un nemico per caricarlo: ai lati e alle spalle fa più male'],
   ['macchine', 'Catapulte', 'cliccate la porta, un tratto di mura o una torre'],
+  ['lancieri', 'Lancieri', 'le legioni statiche: cliccate un nemico per attaccarlo, il terreno per spostarvi'],
 ];
+const aPiedi = (r: Reparto | undefined) => r === 'fanti' || r === 'lancieri';
 const FORMAZIONI: [Formazione, string, string][] = [['linea', 'Allarga la fila', 'se siete di più'], ['quadrato', 'Serra i ranghi', 'se siete di meno, o contro i cavalieri']];
 const POSTI: [PostoArcieri, string, string][] = [['mura', 'Sulle mura', 'al riparo dei merli'], ['dietro', 'Dietro i fanti', 'protetti, tirano peggio'], ['lati', 'Ai lati', 'tirano meglio, ma scoperti']];
 /** Com'è andata la salva. */
@@ -85,6 +87,7 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
   await precarica(schiere.map(([id]) => fazione(id)), provincia);
   if (!attiva) return;
   const b: Battaglia = nuovaBattaglia(prep, { romani: !!opz.botRomani, nemici: true });
+  if (!opz.botRomani) separaLancieri(b);
   while (b.t < (opz.prova ?? 0)) passo(b);
 
   const { radice: scena, schermo } = campoPieno(), campo = new Campo(schermo, provincia, b.scenario);
@@ -92,6 +95,8 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
   moraleR.style.setProperty('--c', '#d8463a');
   moraleN.style.setProperty('--c', f.colore);
   let velocita = 1, pausa = false;
+  /** Secondi che mancano all'inizio: intanto i nemici battono le armi sugli scudi, e niente si muove. */
+  let prologo = b.t === 0 && !opz.botRomani ? musica.avvio : 0;
   const bPausa = el('button', { textContent: 'Pausa', title: 'Spazio' });
   const bVelocita = el('button', { textContent: '1x' });
   const bSuoni = el('button', { textContent: suoni.attivi ? 'Suoni: sì' : 'Suoni: no' });
@@ -102,8 +107,8 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
   bSuoni.onclick = () => { suoni.attivi = !suoni.attivi; bSuoni.textContent = suoni.attivi ? 'Suoni: sì' : 'Suoni: no'; };
 
   // La pulsantiera: si sceglie un reparto, poi si clicca sul campo. Sopra, i comandi del reparto scelto.
-  const ha = (r: Reparto) => b.omini.some((o) => o.lato === 'romani' && repartoDiTipo(o.tipo) === r);
-  const quanti = (r: Reparto) => b.omini.reduce((s, o) => s + (o.lato === 'romani' && o.azione !== 'morto' && repartoDiTipo(o.tipo) === r ? 1 : 0), 0);
+  const ha = (r: Reparto) => b.omini.some((o) => o.lato === 'romani' && repartoDi(b, o) === r);
+  const quanti = (r: Reparto) => b.omini.reduce((s, o) => s + (o.lato === 'romani' && o.azione !== 'morto' && repartoDi(b, o) === r ? 1 : 0), 0);
   let scelto: Reparto | undefined, parla = '', parlaFino = 0;
   const righe = el('div', { className: 'riga comandi' }), reparti = el('div', { className: 'riga reparti' });
   const suggerimento = el('button', { className: 'consiglio', type: 'button' }), ordini = el('div', { className: 'ordini' }, suggerimento, righe, reparti);
@@ -122,7 +127,7 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
   };
   const tReparto = new Map<Reparto, Tasto>(), tFanti = new Map<Formazione, Tasto>(), tPosti = new Map<PostoArcieri, Tasto>();
   REPARTI.forEach(([r, nome], i) => { if (ha(r)) tReparto.set(r, tasto(reparti, String(i + 1), nome, '', () => scegli(scelto === r ? undefined : r))); });
-  const tTest = ha('fanti') ? tasto(reparti, 'T', 'Testuggine', 'contro le salve', testuggineOra) : undefined;
+  const tTest = ha('fanti') || ha('lancieri') ? tasto(reparti, 'T', 'Testuggine', 'contro le salve', testuggineOra) : undefined;
   tTest?.b.classList.add('testuggine');
   FORMAZIONI.forEach(([f, nome, nota], i) => tFanti.set(f, tasto(righe, 'QW'[i], nome, nota, () => fatto(schieraFanti(b, 'romani', f), 175))));
   POSTI.filter(([p]) => p !== 'mura' || b.difende === 'romani').forEach(([p, nome, nota], i) => tPosti.set(p, tasto(righe, 'QWE'[i], nome, nota, () => fatto(schieraArcieri(b, 'romani', p), 175))));
@@ -130,6 +135,7 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
   /** Fa quello che il consiglio dice, o sceglie il reparto che deve muoversi. */
   suggerimento.onclick = () => {
     suggerimento.blur();
+    if (prologo) return comincia();
     const c = consiglio(b);
     if (!c) return;
     if (c.fai === 'testuggine') testuggineOra();
@@ -142,22 +148,21 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
   type Intento = { che: 'scegli'; r: Reparto } | { che: 'attacca'; id: number } | { che: 'batti'; mira: Mira } | { che: 'manda'; punto: Punto } | { che: 'no'; perche: string };
   const intento = (x: number, y: number): Intento => {
     const no = (perche: string): Intento => ({ che: 'no', perche });
-    const { omino, opera, punto } = campo.sotto(b, x, y), nostro = omino?.lato === 'romani' ? omino : undefined;
-    if (nostro && repartoDiTipo(nostro.tipo) !== scelto) return { che: 'scegli', r: repartoDiTipo(nostro.tipo) };
+    const { omino, quasi, opera, punto } = campo.sotto(b, x, y), nostro = omino?.lato === 'romani' ? omino : undefined;
+    if (nostro && repartoDi(b, nostro) !== scelto) return { che: 'scegli', r: repartoDi(b, nostro) };
     if (!scelto) return no('Prima scegliete un reparto: un pulsante qui sotto, o un clic sui vostri');
     if (scelto === 'macchine') return opera ? { che: 'batti', mira: opera } : no('Le catapulte tirano alla porta, alle mura e alle torri');
-    const gente = b.omini.filter((o) => o.lato === 'romani' && o.azione !== 'morto' && repartoDiTipo(o.tipo) === scelto);
-    const restano = (p: Punto) => scelto === 'fanti' && !dentro(b, p) && !gente.some((o) => puoUscire(b, o));
-    const nemico: Omino | undefined = nostro ? undefined : omino;
+    const gente = b.omini.filter((o) => o.lato === 'romani' && o.azione !== 'morto' && repartoDi(b, o) === scelto);
+    const nemico: Omino | undefined = nostro ? undefined : omino ?? (opera || scelto === 'tiratori' ? undefined : quasi);
     if (nemico) {
       const chiuso = b.scenario === 'conquista' && scelto !== 'tiratori' && dentro(b, nemico.sopra === undefined ? nemico : { x: nemico.x - 40, y: nemico.y }) && !breccia(b);
-      if (!chiuso) return restano(nemico) ? no('Le legioni statiche non escono dalla città') : { che: 'attacca', id: nemico.id };
+      if (!chiuso) return { che: 'attacca', id: nemico.id };
       if (scelto === 'cavalieri' || opera?.che !== 'porta') return no('Sono chiusi dentro: prima aprite una breccia');
     }
-    if (opera && b.scenario === 'conquista' && scelto === 'fanti') return opera.che === 'porta' ? { che: 'batti', mira: opera } : no('A mano si batte solo la porta: per le mura ci sono le catapulte');
+    if (opera && b.scenario === 'conquista' && aPiedi(scelto)) return opera.che === 'porta' ? { che: 'batti', mira: opera } : no('A mano si batte solo la porta: per le mura ci sono le catapulte');
     if (b.scenario === 'conquista' && dentro(b, punto) && !breccia(b)) return no('Prima aprite una breccia');
     if (scelto === 'tiratori' && gente.every((o) => o.sopra !== undefined)) return no('Sono sulle mura: scelgono solo il bersaglio, o scendono con W ed E');
-    return restano(punto) ? no('Le legioni statiche non escono dalla città') : { che: 'manda', punto };
+    return { che: 'manda', punto };
   };
 
   /** Punta e attacca. */
@@ -167,7 +172,7 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
     if (i.che === 'scegli') return scegli(i.r);
     if (i.che === 'no') return avvisa(i.perche);
     if (i.che === 'attacca') return void fatto(attacca(b, 'romani', scelto!, i.id), ...(scelto === 'cavalieri' ? [196, 247] : [147, 196]));
-    if (i.che === 'batti') return void fatto(batti(b, 'romani', scelto!, i.mira), 147, ...(scelto === 'fanti' ? [196] : []));
+    if (i.che === 'batti') return void fatto(batti(b, 'romani', scelto!, i.mira), 147, ...(aPiedi(scelto) ? [196] : []));
     if (fatto(manda(b, 'romani', scelto!, i.punto.x, i.punto.y), 175)) campo.segna(i.punto);
   };
   /** Spada: si attacca. Bandiera: ci si va. A ogni quadro, perché anche a mano ferma gli omini passano sotto il puntatore. */
@@ -180,13 +185,13 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
   function aggiorna(): void {
     const c = b.comandi.romani, n = b.comandi.nemici;
     if (scelto && !quanti(scelto)) scelto = campo.scelto = undefined;
-    testaR.textContent = `Romani ${c.vivi}/${c.iniziali}`;
-    testaN.textContent = `${nomeNemici} ${n.vivi}/${n.iniziali}`;
+    testaR.textContent = `Romani ${c.vivi}/${c.iniziali} unità`;
+    testaN.textContent = `${nomeNemici} ${n.vivi}/${n.iniziali} unità`;
     umoreR.textContent = animo(c);
     umoreN.textContent = `${animo(n)} · ${n.formazione === 'linea' ? 'in linea' : 'in quadrato'}${b.scenario === 'campo' && b.omini.some((o) => o.lato === 'nemici' && o.azione !== 'morto' && repartoDiTipo(o.tipo) === 'tiratori') ? `, arcieri ${n.arcieri === 'lati' ? 'ai lati' : 'dietro'}` : ''}`;
     moraleR.style.width = `${(100 * c.vivi) / Math.max(1, c.iniziali)}%`;
     moraleN.style.width = `${(100 * n.vivi) / Math.max(1, n.iniziali)}%`;
-    const cons = opz.botRomani ? undefined : consiglio(b), riordina = Math.max(0, c.riordinaFino - b.t);
+    const cons = opz.botRomani || prologo ? undefined : consiglio(b), riordina = Math.max(0, c.riordinaFino - b.t);
     for (const [r, t] of tReparto) {
       const q = quanti(r);
       t.b.classList.toggle('scelto', scelto === r);
@@ -195,23 +200,24 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
       const o = c.ordini[r], nota = !q ? 'perduti' : `${q} · ${r === 'macchine' ? (o.che === 'opera' ? 'sul bersaglio scelto' : 'scelgono loro') : r === 'tiratori' ? (c.miraArcieri >= 0 ? 'mirano al bersaglio' : 'tirano a chi è vicino') : o.che === 'tieni' ? 'tengono il posto' : 'all’attacco'}`;
       if (t.nota.textContent !== nota) t.nota.textContent = nota;
       // Lampeggia anche il reparto che ha dentro il comando consigliato.
-      const suo = cons && (cons.fai === r || (r === 'fanti' && scelto !== r && (cons.fai === 'linea' || cons.fai === 'quadrato')) || (r === 'tiratori' && scelto !== r && (cons.fai === 'lati' || cons.fai === 'dietro' || cons.fai === 'mura')));
+      const suo = cons && (cons.fai === r || (r === (quanti('fanti') ? 'fanti' : 'lancieri') && !aPiedi(scelto) && (cons.fai === 'linea' || cons.fai === 'quadrato')) || (r === 'tiratori' && scelto !== r && (cons.fai === 'lati' || cons.fai === 'dietro' || cons.fai === 'mura')));
       t.b.classList.toggle('acceso', !!suo && !(scelto === r && cons!.fai === r));
     }
-    righe.hidden = scelto !== 'fanti' && scelto !== 'tiratori';
-    for (const [k, t] of tFanti) { t.b.hidden = scelto !== 'fanti'; t.b.disabled = !!b.esito || riordina > 0 || c.formazione === k; t.b.classList.toggle('scelto', c.formazione === k); t.b.classList.toggle('acceso', cons?.fai === k); t.barra.style.width = `${riordina * 25}%`; }
+    righe.hidden = !aPiedi(scelto) && scelto !== 'tiratori';
+    for (const [k, t] of tFanti) { t.b.hidden = !aPiedi(scelto); t.b.disabled = !!b.esito || riordina > 0 || c.formazione === k; t.b.classList.toggle('scelto', c.formazione === k); t.b.classList.toggle('acceso', cons?.fai === k); t.barra.style.width = `${riordina * 25}%`; }
     for (const [k, t] of tPosti) { const qui = c.arcieri === k && c.arcieriSeguono; t.b.hidden = scelto !== 'tiratori'; t.b.disabled = !!b.esito || riordina > 0 || qui; t.b.classList.toggle('scelto', qui); t.b.classList.toggle('acceso', cons?.fai === k); t.barra.style.width = `${riordina * 25}%`; }
     if (tTest) {
       const attesa = Math.max(0, c.testugginePronta - b.t), ora = !!testuggine(b, 'romani');
-      tTest.b.disabled = !!b.esito || attesa > 0 || !quanti('fanti');
+      tTest.b.disabled = !!b.esito || attesa > 0 || !(quanti('fanti') + quanti('lancieri'));
       tTest.b.classList.toggle('scelto', ora);
       tTest.b.classList.toggle('acceso', cons?.fai === 'testuggine');
       tTest.barra.style.width = `${Math.min(100, attesa * 8)}%`;
     }
-    const mio = REPARTI.find(([r]) => r === scelto), dice = performance.now() < parlaFino ? parla : cons ? cons.testo : mio ? `${mio[1]}: ${mio[2]}` : 'Scegliete un reparto, poi cliccate sul campo';
+    const mio = REPARTI.find(([r]) => r === scelto), dice = performance.now() < parlaFino ? parla : prologo && !scelto ? 'Il nemico batte le armi sugli scudi... (Spazio: cominciate subito)' : cons ? cons.testo : mio ? `${mio[1]}: ${mio[2]}` : 'Scegliete un reparto, poi cliccate sul campo';
     if (suggerimento.textContent !== dice) suggerimento.textContent = dice;
     suggerimento.classList.toggle('acceso', !!cons && performance.now() >= parlaFino);
     suggerimento.hidden = !!b.esito || !!opz.botRomani;
+    if (!prologo) suoni.ordina(b, cons, finito);
   }
 
   function finale(): void {
@@ -228,7 +234,7 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
     bEsci.hidden = bPausa.hidden = bVelocita.hidden = true;
     scena.append(el('div', { className: 'esito' }, el('div', {},
       el('h2', { textContent: opz.titolo(b) }),
-      el('table', {}, el('tr', {}, ...['', 'Schierati', 'Caduti', 'Superstiti'].map((t) => el('th', { textContent: t }))), riga('Romani', 'romani'), riga(nomeNemici, 'nemici')), extra ?? '',
+      el('table', {}, el('tr', {}, ...['Unità', 'Schierate', 'Cadute', 'Superstiti'].map((t) => el('th', { textContent: t }))), riga('Romani', 'romani'), riga(nomeNemici, 'nemici')), extra ?? '',
       el('div', { className: 'azioni' }, ...azioni))));
     azioni[0]?.focus();
   }
@@ -236,13 +242,13 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
 
   const tasti = (e: KeyboardEvent) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'Space') { e.preventDefault(); mettiPausa(); return; }
+    if (e.code === 'Space') { e.preventDefault(); if (prologo) comincia(); else mettiPausa(); return; }
     const k = e.key.toUpperCase(), i = Number(k) - 1;
     if (e.key === 'Escape') return scegli(undefined);
     if (k === 'T') return void tTest?.b.click();
     if (REPARTI[i] && tReparto.has(REPARTI[i][0])) return scegli(REPARTI[i][0]);
     const q = 'QWE'.indexOf(k);
-    if (q >= 0) [...(scelto === 'fanti' ? tFanti : scelto === 'tiratori' ? tPosti : new Map<string, Tasto>()).values()][q]?.b.click();
+    if (q >= 0) [...(aPiedi(scelto) ? tFanti : scelto === 'tiratori' ? tPosti : new Map<string, Tasto>()).values()][q]?.b.click();
   };
   addEventListener('keydown', tasti);
   ferma = () => { attiva = false; removeEventListener('keydown', tasti); ferma = () => {}; };
@@ -265,26 +271,42 @@ export async function mostraScontro(radice: HTMLElement, prep: Preparazione, opz
     avvisoOro.style.right = `calc(100% - ${u(tardi)})`;
     avvisoSegno.style.left = u(b.t);
   };
-  scena.append(barra, ordini, ...(ha('fanti') ? [avviso] : []));
+  scena.append(barra, ordini, ...(tTest ? [avviso] : []));
   radice.replaceChildren(scena);
   liberaVista(campo, barra, ordini);
   // Appiglio per le prove automatiche (tools e pagina di prova).
-  if (opz.prova !== undefined) Object.assign(window, { __scontro: { b, campo } });
-  musica.vai('battaglia');
-  suoni.corno();
+  if (opz.prova !== undefined) Object.assign(window, { __scontro: { b, campo, suoni } });
+  /** Gli scudi tacciono, entra la musica e si combatte. */
+  const comincia = () => { prologo = 0; campo.batte = undefined; musica.vai('battaglia'); suoni.corno(); aggiorna(); };
+  if (prologo) { campo.batte = 0; musica.vai('avvio'); }
+  else { musica.vai('battaglia'); suoni.corno(); }
   b.eventi.length = 0;
   let prima = performance.now(), avanzo = 0, pannelloA = 0, finito = false;
+  const urto = new Urto(), scontro = new Scontro();
+  suoni.quota = 1;
   const quadro = (ora: number) => {
     if (!attiva) return;
     // Dopo un rallentamento (scheda nascosta) non si recupera: la battaglia riprende da dov'era.
     const dt = pausa ? 0 : Math.max(0, Math.min(0.1, (ora - prima) / 1000)) * velocita;
-    avanzo += dt;
+    const attimo = Math.max(0, (ora - prima) / 1000);
+    if (prologo) {
+      // Il tempo vero, non quello della battaglia: la velocità 2x non c'entra col rumore.
+      const q = pausa ? 0 : Math.min(0.1, attimo);
+      campo.batte = (campo.batte ?? 0) + q;
+      prologo = Math.max(0, prologo - q);
+      if (!prologo) comincia();
+    } else avanzo += dt;
     prima = ora;
     while (avanzo >= PASSO) { campo.vista.ricorda(b); passo(b); avanzo -= PASSO; }
+    // Due secondi dopo l'ordine d'attacco la musica comincia a salire, e i rumori restano più bassi finché si combatte (nella pagina di prova).
+    if (!prologo && scontro.nuovo(b, pausa ? 0 : Math.min(0.1, attimo), musica.ritardo)) musica.vai('picco');
+    suoni.quota += (musica.rumori(!!b.esito) - suoni.quota) * (1 - Math.exp(-Math.min(0.1, attimo) / 1));
+    musica.vela(finito || !!suoni.battuta());
     const eventi = b.eventi.splice(0);
     campo.effetti(b, eventi);
     suoni.eventi(eventi);
-    suoni.segui(b, pausa);
+    if (urto.nuovo(eventi, b.t)) musica.spingi();
+    suoni.segui(b, pausa || prologo > 0);
     for (const e of eventi) if (e.tipo === 'salva') { verdetto = e.arma!; verdettoFino = b.t + 1.8; }
     mostraSalva();
     campo.disegna(b, avanzo / PASSO, dt);

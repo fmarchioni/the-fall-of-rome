@@ -7,16 +7,19 @@
 
 import type { FoeId } from '../data/foes';
 import { PROVINCE_COUNT } from '../data/provinces';
-import { historicalAssaults } from './assaults';
+import { battleNote, recordBattle, recordLosses } from './annals';
+import { historicalAssaults, recordBeaten } from './assaults';
 import { commandedReport, needsTargetChoice, resolveCombat } from './combat';
 import { abandon, bribe, bribesFor, closeDues, denounce, retreatsFrom, settlePacts, signTreaty, treatyError, type Treaty } from './diplomacy';
 import {
+  REPAIRS,
   applyRomanIncome,
   disbandTemporaryUnits,
   evaluateIncome,
   growTribes,
   runArmyEconomy,
   runNonRomanIncome,
+  waning,
   type IncomeDecisions,
 } from './economy';
 import type { BattleResult, ForcesSnapshot, GameEvent } from './events';
@@ -26,12 +29,14 @@ import { applyMoves, arriveForces, migrateArmies, migrateTribes, validateMoves, 
 import { fieldForces, isBattle } from './pacts';
 import { stateRng, type Rng } from './random';
 import {
-  LAST_YEAR,
   YEAR_STEP,
   cloneState,
   createInitialState,
   isRoman,
+  italyLost,
+  lastYear,
   romanUnits,
+  shownYear,
   totalTribes,
   type GameState,
   type Movers,
@@ -39,6 +44,12 @@ import {
 import { evaluateGame } from './victory';
 
 export type StepResult = { ok: true; state: GameState; events: GameEvent[] } | { ok: false; error: string };
+
+/** What a battle leaves behind, besides the troops. */
+export interface BattleDamage {
+  /** The gate of the Roman city was broken (RULE R-35). */
+  gate?: boolean;
+}
 
 export interface EngineOptions {
   /** Overrides the state's seeded generator (tests). */
@@ -96,7 +107,7 @@ export function submitIncome(s: GameState, d: IncomeDecisions, opts: EngineOptio
   applyRomanIncome(next, L, d, ev.value, events);
   closeDues(next, L, events);
   runArmyEconomy(next, L, tt, events);
-  growTribes(next.provinces[L], rng);
+  growTribes(next.provinces[L], rng, waning(next));
   next.province++;
   advance(next, rng, events);
   return { ok: true, state: next, events };
@@ -136,7 +147,7 @@ export function submitCombatTarget(s: GameState, target: FoeId, opts: EngineOpti
 }
 
 /** Commander mode: the outcome of the battle the player has just fought. */
-export function submitBattle(s: GameState, after: ForcesSnapshot, result: BattleResult, opts: EngineOptions = {}): StepResult {
+export function submitBattle(s: GameState, after: ForcesSnapshot, result: BattleResult, opts: EngineOptions & BattleDamage = {}): StepResult {
   if (s.phase !== 'combat' || !s.commander) return { ok: false, error: 'No battle to fight.' };
   const next = cloneState(s);
   const rng = opts.rng ?? stateRng(next);
@@ -148,7 +159,13 @@ export function submitBattle(s: GameState, after: ForcesSnapshot, result: Battle
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
+  recordBattle(next, battleNote(s, L), result);
+  recordBeaten(next, s, L, result);
   if (wasRoman && !isRoman(next.provinces[L])) events.push({ type: 'provinceLost', province: L });
+  else if (opts.gate && REPAIRS.gate) {
+    next.provinces[L].repairs = REPAIRS.gate;
+    events.push({ type: 'gateBroken', province: L, cost: REPAIRS.gate });
+  }
   rng.next(); // the battle seed comes from the generator: the next battle must differ
   next.province++;
   advance(next, rng, events);
@@ -168,6 +185,8 @@ export function submitIntercept(s: GameState, sent: Movers, after: ForcesSnapsho
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
+  recordBattle(next, battleNote(s, L, sent.mob + sent.cav + sent.aux), result);
+  recordBeaten(next, s, L, result, true);
   const roll = rng.next(); // drawn whatever happens, as in submitBattle
   if (result === 'lost') {
     const attack = roll < left;
@@ -304,12 +323,15 @@ function endPhase(s: GameState, rng: Rng, events: GameEvent[]): void {
     // A siege goes on next turn while both sides are still there.
     if (s.sieges) s.sieges = s.sieges.filter((i) => isRoman(s.provinces[i]) && totalTribes(s.provinces[i]) + s.provinces[i].armenii + s.provinces[i].persii > 0);
     recordConquests(s);
+    recordLosses(s);
     // L270: early end when no Roman unit is left anywhere.
     const earlyEnd = s.provinces.every((p) => romanUnits(p) === 0);
-    if (earlyEnd || s.year + YEAR_STEP > LAST_YEAR) {
+    // R-36: reinforcements have arrived and the battles are over: Italy without legions is lost.
+    const fallen = italyLost(s);
+    if (earlyEnd || fallen || s.year + YEAR_STEP > lastYear(s)) {
       s.phase = 'over';
       s.result = evaluateGame(s);
-      events.push({ type: 'gameOver', earlyEnd });
+      events.push({ type: 'gameOver', earlyEnd, ...(fallen ? { italyLost: shownYear(s.year) } : {}) });
       return;
     }
     s.year += YEAR_STEP;

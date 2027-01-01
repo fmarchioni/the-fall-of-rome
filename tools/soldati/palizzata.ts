@@ -128,7 +128,7 @@ export const crolloTorreLegno = (t: number): Solido[] => crollo((mem ??= torreIn
 
 // ---- La porta ---------------------------------------------------------------------
 const LUCE = 2.05, GL = 2.96, ARCHITRAVE = 4.15;
-function telaio(): Solido[] {
+function telaio(): Pezzo[] {
   const l: Pezzo[] = [];
   for (const s of [-1, 1]) {
     terra(l, s > 0 ? LUCE + 0.1 : -GL, s > 0 ? GL : -LUCE - 0.1, 0.6, 130 + s);
@@ -142,6 +142,15 @@ function telaio(): Solido[] {
   for (const v of [-0.42, 0.42]) for (const y of [ARCHITRAVE, ARCHITRAVE + 0.34]) l.push(trave(p(-GL + 0.1, y, v), p(GL - 0.1, y, v), 0.17, 830 + v * 3 + y));
   for (let i = 0; i < 13; i++) l.push(trave(p(-LUCE + (i * 2 * LUCE) / 12, ARCHITRAVE + 0.5, -0.7), p(-LUCE + (i * 2 * LUCE) / 12, ARCHITRAVE + 0.5, 0.7), 0.1, 850 + i));
   for (let i = 0; i < 3; i++) scudo(l, p(-1.2 + i * 1.2, ARCHITRAVE + 0.17, 0.66), A, B, i + 1);
+  return l;
+}
+/** Ciò che resta dei montanti quando la porta viene giù con l'architrave: pali spezzati ai due lati. */
+function monconi(): Solido[] {
+  const l: Pezzo[] = [];
+  for (const s of [-1, 1]) {
+    for (const v of [-0.42, 0.42]) palo(l, s * (LUCE + 0.24), v, 0, 1 + 0.9 * caso(s, v, 5), 0.25, 800 + s + v * 4);
+    for (let i = 0; i < 2; i++) palo(l, s * (LUCE + 0.62 + i * 0.28), 0, 0, 1.6 + 1.4 * caso(i, s, 6), 0.16, 810 + i * 3 + s);
+  }
   return l.map((q) => q.s);
 }
 function battenti(apri = 0, rotti = 0): Pezzo[] {
@@ -160,5 +169,5 @@ function battenti(apri = 0, rotti = 0): Pezzo[] {
   return l;
 }
 /** stato: 0 chiusa, 1 malconcia, 2 aperta */
-export const portaLegno = (v: Verso, stato: number): Solido[] => volta([...telaio(), ...battenti(stato === 2 ? 1 : 0, stato === 1 ? 1 : 0).map((q) => q.s)], v);
-export const crolloPortaLegno = (v: Verso, t: number): Solido[] => volta([...telaio(), ...crollo(battenti(0, 1), t, { largo: 1.8, alto: 0.25, cima: 6 })], v);
+export const portaLegno = (v: Verso, stato: number): Solido[] => volta([...telaio().map((q) => q.s), ...battenti(stato === 2 ? 1 : 0, stato === 1 ? 1 : 0).map((q) => q.s)], v);
+export const crolloPortaLegno = (v: Verso, t: number): Solido[] => volta([...monconi(), ...crollo([...telaio(), ...battenti(0, 1)], t, { largo: 2, alto: 0.25, cima: 5 })], v);

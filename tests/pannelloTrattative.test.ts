@@ -12,7 +12,7 @@ const scene = (savings: number) => ({ ...stateWith({ [P.GALLIA]: { mob: 2, savin
 describe('negotiation panel', () => {
   it('lists each people with its units, what it can pay and the money left', () => {
     const html = talksHtml(scene(2), P.GALLIA);
-    for (const t of ['Vandali', '40 unità', 'Visigothi', '104 unità', 'Corrompi generale', 'Ora non paghi: ti restano 2 denari']) expect(html).toContain(t);
+    for (const t of ['Vandali', '40 tribù', 'Visigothi', '104 tribù', 'Corrompi generale', 'Ora non paghi: ti restano 2 denari']) expect(html).toContain(t);
     expect(html).not.toMatch(/dazio/i); // out of reach: not even mentioned
     expect(html.match(/data-bribe/g)).toHaveLength(2); // one button for each people
     expect(html).not.toContain('Chi resta senza patto');

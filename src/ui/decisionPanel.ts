@@ -16,7 +16,7 @@ import type { Route } from './mapView';
 import type { Say } from './senator';
 import { KINDS, abandoned, available, setMove, type PlannedMove } from './movePlan';
 import { PROVINCES } from '../data/provinces';
-import { OUTCOME_LABEL, fmt, provinceName } from './text';
+import { ITALY_WARNING, OUTCOME_LABEL, fmt, provinceName } from './text';
 
 export interface DecisionCallbacks {
   /** The income decisions of all the provinces, already played: ends the phase. */
@@ -268,7 +268,7 @@ function movementPanel(root: HTMLElement, s: GameState, cb: DecisionCallbacks): 
       .map((m, i) => `<li><span>${m.n} × ${KIND_LABEL[m.kind]}<br><small>${provinceName(m.from)} → ${provinceName(m.to)}</small></span><button type="button" data-remove="${i}" aria-label="Annulla questo movimento">✕</button></li>`)
       .join('');
     const left = abandoned(s, plan).map(provinceName);
-    out('leave').textContent = left.length ? `⚠ Senza legioni, non più romane: ${left.join(', ')}. Perderanno entrate e risparmio.` : '';
+    out('leave').textContent = left.length ? `⚠ Senza legioni, non più romane: ${left.join(', ')}. Perderanno entrate e risparmio.${italyAtRisk(plan) ? ` ${ITALY_WARNING}` : ''}` : '';
     end.textContent = plan.length ? 'Conferma e fine movimenti' : 'Nessun movimento';
     const pairs = new Map(plan.map((m) => [`${m.from}-${m.to}`, { from: m.from, to: m.to, battle: hostilePresence(s.provinces[m.to]) > 0 }]));
     cb.routes([...pairs.values()]);
@@ -280,12 +280,14 @@ function movementPanel(root: HTMLElement, s: GameState, cb: DecisionCallbacks): 
       moves: plan,
       targets: (from) => PROVINCES[from].neighbours,
       set: (m) => order(setMove(s, plan, m as PlannedMove)),
-      warn: (m) => (abandoned(s, setMove(s, plan, m as PlannedMove)).includes(m.from) ? `⚠ ${provinceName(m.from)} resta senza legioni: non sarà più romana.` : ''),
+      warn: (m) => (abandoned(s, setMove(s, plan, m as PlannedMove)).includes(m.from) ? `⚠ ${provinceName(m.from)} resta senza legioni: non sarà più romana.${italyAtRisk(setMove(s, plan, m as PlannedMove)) ? ` ${ITALY_WARNING}` : ''}` : ''),
       refused(w) {
         out('error').textContent = w ? `${tooFar(w.from, w.to)}: ci si sposta di una provincia per turno.` : '';
       },
     });
   }
+  /** R-36: Italy is left empty and nobody is on the way. */
+  const italyAtRisk = (p: readonly PlannedMove[]) => !!s.history && abandoned(s, p).some((i) => PROVINCES[i].name === 'ITALIA') && !p.some((m) => m.kind === 'mob' && PROVINCES[m.to].name === 'ITALIA');
   const asked = new Set<number>();
   const ask = advise<PlannedMove[]>({
     say: cb.say,

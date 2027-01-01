@@ -98,7 +98,7 @@ Per vedere tutte le unità disponibili: `ls SLP | grep "^u_all_.*_x1"`.
   - `p_all_sling`, `p_all_catapult`, `p_all_ballista`.
 - **Effetti:**
   - `e_all_blood_pool_*`: si leggono;
-  - `e_all_fire*`, `e_all_smoke_*`, `e_all_impact_*`: sono a 32 bit e il decoder **non li legge ancora** (2.5).
+  - `e_all_fire*`, `e_all_arrow_fire`, `e_all_smoke_*`, `e_all_impact_*`: a 8 bit, con la palette `effects.pal` (2.5).
 - **Terreno:** `t_grass_aoe1`, `t_dirt`… hanno un'altra struttura e il decoder non li legge. Tieni i paesaggi di
   `landscapes.ts`, oppure decodifica i terreni come lavoro a parte.
 
@@ -167,9 +167,14 @@ cuocere gli atlanti in un colore qualunque, non solo negli 8 dei giocatori di Ao
 
 ### 2.5 Cosa il decoder non legge ancora
 
-- **Gli effetti a 32 bit** (fuoco, fumo, impatti, `props` 0x08000000): i pixel sono BGRA, ma provati come liste di 4 byte
-  escono righe sbagliate, quindi i comandi sono diversi. Per il fuoco e il fumo, Alto Medioevo li disegna da sé con
-  particelle sul canvas (`src/ui/citta/effects.ts`), e funziona bene.
+- **Gli effetti** (`props` 0x08000000) non sono a 32 bit, come si credeva: sono indici a 8 bit con gli stessi comandi degli altri,
+  ma con la palette `effects.pal`. Il fuoco si legge bene (verificato: torcia, fuochi 4 e 5, frecce accese); in `e_all_fireBonfire` il fumo
+  esce bianco. Fumo e impatti non sono stati provati.
+- **Frecce incendiarie**: `npx vite-node tools/aoe/atlanti.ts fuoco` estrae `fiamma` (`e_all_fire5small`) e `freccia-accesa`
+  (`e_all_arrow_fire`). Le tira solo chi assedia, mai in campo aperto; a terra la fiamma dura
+  4-7 secondi, su mura, palizzate e torri resta accesa (ci finiscono le frecce per chi è sulle mura; quelle mancate vanno nella faccia
+  esterna o nella torre vicina). È solo disegno:
+  danni ed esiti non cambiano. Durata e distanza: `FUOCHI` in `src/battaglia/fuochi.ts`; quanto grandi: `FIAMMA` in `campo.ts`.
 - **I terreni** `t_*`: hanno un'altra struttura.
 
 ### 2.6 La grafica classica (2.0N)
@@ -300,7 +305,7 @@ Il gioco originale non ha assedi, quindi i crolli sono **scenografia legata all'
   - la torre o il tempio crollano con il loro `…_destruction`, in ~2,6 s come in Alto Medioevo;
   - le mura passano a `damage1`, poi a `damage2`;
   - restano le rovine (`b_all_ruins`);
-  - fuoco e fumo li disegni tu con le particelle (2.5).
+  - il fumo lo disegni tu con le particelle; il fuoco c'è (2.5).
 - **Se i Romani tengono**, lo sfondo resta intatto. Al massimo le mura passano a `damage1` dopo un contrattacco duro.
 - **Le macchine** (`catapult`, `stone_thrower`) servono solo se un giorno il gioco avrà assedi. Oggi non ci sono, e non
   vanno inventati.
@@ -382,6 +387,8 @@ Pagina di prova: `battaglia.html`. La stessa battaglia serve alla campagna in mo
 | Cavalleria | serve un secondo di rincorsa; di fianco fa più male; un quadrato saldo la respinge |
 | Mura | niente matrice e niente parate; chi sta dentro ha la `tenacia` (la manopola degli assedi) |
 
+- **Lancieri:** le legioni statiche hanno un pulsante loro (tasto 5) e ordini separati dai fanti. Sotto il comando del giocatore possono anche uscire dalla città; coi legati restano dentro.
+  Finché tengono il posto in città, appena un nemico passa il portone partono da soli contro il più forte di chi è entrato (vita × danno del tipo; fra pari, il più vicino). Un ordine del giocatore ha la precedenza.
 - **Ordini:** si sceglie un reparto, poi si clicca (`attacca`, `manda`, `batti`, `schieraFanti`, `schieraArcieri`, `faiTestuggine` in sim.ts).
   Il puntatore dice che cosa farà il clic: spada = attacca, bandiera = ci va, divieto = non si può (`intento()` in scontro.ts, lo stesso del clic).
   `consiglio()` dice una cosa alla volta e fa lampeggiare il pulsante. Il bot (`mente()`) usa gli stessi ordini.
@@ -407,6 +414,9 @@ Pagina di prova: `battaglia.html`. La stessa battaglia serve alla campagna in mo
 - **`fortino`** (l'assedio): i Romani difendono una città murata; solo le legioni mobili escono (sortita), la cavalleria passa
   dalla porta nord. Vedi 9.6.
 - **`conquista`**: i Romani assalgono il fortino dei barbari (palizzata, torri con arcieri, porta), con una catapulta, due da 26 soldati in su.
+  La guarnigione non resta a guardare: la cavalleria (da 4 in su) esce contro le catapulte se vicino non ci sono abbastanza
+  guardie, e se la breccia è aperta da 25 secondi, nessuno entra e i barbari sono almeno 1,5 volte più forti, escono tutti
+  (`USCITA` in `sim.ts`); se il vantaggio svanisce, rientrano.
   Stesso piano dell'assedio a parti invertite. I disegni sono nostri: `tools/soldati/palizzata.ts`, fogli `legno-*` in `fortezza-romana/`.
 - **`campo`**: due schieramenti senza ripari. Tutti i fanti avanzano o ripiegano a comando, gli ausiliari li seguono, la
   cavalleria sta sulle ali e in carica gira lungo il bordo prima di piegare sul bersaglio.
@@ -451,6 +461,19 @@ edifici sullo sfondo, pretorio del forte. Per cambiare un campo basta quella rig
 - **Sfondo:** edifici e piante stanno tutto attorno, fuori dal campo e dalla città (`libero()` in `campo.ts`). Il mondo dipinto è
   più grande della scena: riempie la finestra di qualunque forma, e la battaglia si centra in ciò che barre e pannello lasciano libero.
 
+**L'attacco in campo aperto (2027-01-01).** I fanti barbari vanno avanti per primi e gli arcieri restano dietro: appena hanno qualcuno a tiro si
+fermano e tirano sopra i loro. La salva in campo arriva più lontano (`COMBAT.copertura.salva`), così cade prima dell'urto. La risposta romana è
+testuggine, arcieri da dietro e cavalleria sul fianco: la carica su chi avanza lo ferma per qualche secondo (`COMBAT.scompiglio`), poi conviene
+richiamarla. I consigli e i legati seguono lo stesso schema. I barbari non mettono più gli arcieri ai lati (`copertura.dietro`: 1; con 0.5 torna com'era).
+
+**Oltre le mura (2027-01-01).** Nella conquista di un forte gli arcieri romani tirano anche in alto, su chi è a terra dentro (`COMBAT.parabola`): metà alle
+mura e metà dentro, a turno, o tutti sul nemico indicato. Chi è dentro è al riparo per metà, come prima.
+
+**Il sangue (2027-01-01).** Solo disegno, in `campo.ts` (`SANGUE`): qualche caduto in mischia schizza sangue, e a due o tre fanti nemici per battaglia
+salta la testa (fogli `*-decapitato` e `*-testa`, dallo stesso modellino). Con gli sprite di AoE ci sono solo gli schizzi.
+
+**La vittoria (2027-01-01).** A battaglia vinta i fanti romani alzano la spada o la lancia e la scuotono, ognuno un po' dopo l'altro (fogli `*-esulta`, `ESULTANZA` in `campo.ts`).
+
 ### 9.5 I soldati originali
 
 L'opzione **"Soldati originali: sì / no"** (nella campagna in modalità Comandante, in battaglia e nella pagina di prova; oppure
@@ -465,8 +488,18 @@ restano quelli di AoE.
 - **Cosa hanno in comune con AoE:** azioni, numero di fotogrammi (30/30/20/24), direzioni, scala e ruolo delle unità, perché si
   possano scambiare.
 - **Libertà:** l'aspetto dei popoli è un'interpretazione, non una ricostruzione storica; le insegne degli scudi sono inventate.
+- **Due scudi (2027-01-01):** in Occidente (`OCCIDENTE` in `luoghi.ts`) legionari e limitanei portano lo scudo rettangolare e curvo,
+  fogli `occidente-*`; in Oriente quello tondo di prima. Conta la provincia dove si combatte. Arcieri e cavalieri sono uguali ovunque.
+- **L'assalto (2027-01-01):** i fanti barbari (`siLancia` in `dati.ts`; non Armeni e Persiani, eserciti regolari) fanno di corsa gli
+  ultimi passi, foglio `corsa`. Con gli sprite di AoE, che non ce l'hanno, si vede il passo normale. Le manopole sono
+  `COMBAT.assalto`: in campo aperto partono da lontano (`parte`), fra le mura da più vicino (`parteMura`); le squadre vanno alla porta
+  sempre di corsa. Non si corre dentro la mischia, e prima si avanza un po' più piano, così l'equilibrio resta quello (11 popoli,
+  10 partite l'uno, bot contro bot, vittorie romane su 110: campo 72, prima 71; assedio 64, prima 68). Con la rincorsa lunga
+  anche nella breccia gli assedi diventano troppo duri (46-48).
+- **Gli scudi battuti (2027-01-01):** foglio `batte` (12 fotogrammi, sei direzioni) per i fanti di tutti i popoli nemici (`batteLoScudo` in
+  `dati.ts`); chi non ha scudo scuote l'arma. Per ora si vede solo in `battaglia.html`, prima dell'inizio (`prologo` in `scontro.ts`).
 - **Per cambiarli:** modificare `popoli.ts` o `figure.ts`, guardare `npx vite-node tools/soldati/prova.ts prova.png 1 hunni`, poi
-  `npm run soldati -- hunni` (senza popolo li rifà tutti, qualche minuto).
+  `npm run soldati -- hunni` (senza popolo li rifà tutti, qualche minuto; `-- hunni corsa` solo quell'azione).
 
 ### 9.6 L'assedio: mura, torri e macchine
 

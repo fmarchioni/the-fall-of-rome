@@ -1,5 +1,5 @@
 // Chi è chi: l'aspetto di ogni unità, popolo per popolo, verso il 395. Interpretazione libera, disegni inventati.
-import { FAZIONI, messaggeroDi } from '../../src/battaglia/dati';
+import { FAZIONI, messaggeroDi, batteLoScudo, siLancia } from '../../src/battaglia/dati';
 import { per, tra, type Materia, type V } from './render';
 import { CUOIO, FERRO, LINO, maglia, ORO, OTTONE, PANNA, pelo, rgb, squame, stoffa, tunica, type AzioneId, type Stile } from './mattoni';
 
@@ -17,12 +17,33 @@ const RUOTA = (c: V) => scudo(c, (r, a) => (r > 0.62 && r < 0.74) ? ORO : r < 0.
 const STELLA = (c: V) => scudo(c, (r, a) => (r < 0.42 + 0.3 * Math.abs(Math.cos(a * 4)) ** 3 ? PANNA : null));
 const SPICCHI = (c: V) => scudo(c, (r, a) => (r > 0.3 && Math.sin(a * 4) > 0.35 ? SCURO : r <= 0.3 ? ORO : null));
 
+/** Lo scudo rettangolare dei Romani d'Occidente. `segno` riceve alto e largo, da -1 a 1. */
+const quadro = (campo: V, segno: (y: number, z: number) => V | null): NonNullable<Stile['scudo']> => ({ largo: 0.34, alto: 0.53, curvo: 0.46, m: { colore: campo, lucido: 0.12, trama: (x, y, z, b) => {
+  if (x < 0) return Math.abs(y) < 0.05 || Math.abs(z) < 0.07 ? rgb('#4a2e1a') : per(rgb('#9a7142'), Math.floor(z * 5) & 1 ? 1 : 0.86);
+  if (Math.abs(y) > 0.92 || Math.abs(z) > 0.88) return ORO;
+  return segno(y, z) ?? b;
+} } });
+/** Le ali e le saette dei legionari; i raggi dei limitanei. */
+const SAETTE = quadro(ROSSO, (y, z) => {
+  const v = Math.abs(y), o = Math.abs(z);
+  if (o < 0.1 && v < 0.8) return ORO;
+  if (v > 0.5 && v < 0.8 && Math.abs(o - (v - 0.5) * 1.5 - 0.1) < 0.13) return ORO; // le punte delle saette
+  return o > 0.2 && o < 0.72 && Math.abs(v - 0.1 - o * 0.35) < 0.085 ? PANNA : null; // le ali
+});
+const RAGGI = quadro(ROSSO, (y, z) => (Math.abs(Math.abs(y) - Math.abs(z)) < 0.13 && Math.abs(y) < 0.8 ? PANNA : Math.hypot(y * 1.5, z) < 0.42 ? ORO : null));
+
 const ROMANI: Partial<Record<UnitaId, Stile>> = {
   longsword: { colore: ROSSO, petto: maglia, capo: 'cresta', elmo: FERRO, cresta: { colore: rgb('#d8372a') }, scudo: { largo: 0.36, alto: 0.5, m: RUOTA(ROSSO) }, arma: 'gladio', fodero: true },
   hoplite: { colore: ROSSO, petto: squame, capo: 'cresta', elmo: FERRO, scudo: { largo: 0.43, alto: 0.45, m: STELLA(ROSSO) }, arma: 'lancia' },
   composite_bowman: { colore: ROSSO, petto: { colore: rgb('#c9a56a'), trama: (x, y, z, b) => per(b, Math.abs(((Math.atan2(z, x) * 4) % 1)) < 0.2 || Math.abs((y * 3) % 1) < 0.15 ? 0.78 : 1) }, elmo: OTTONE, capo: 'punta', faretra: true, orlo: PANNA, arma: 'arco', sottanaLunga: true },
   cavalry: { colore: ROSSO, petto: maglia, capo: 'cresta', elmo: FERRO, pennacchio: stoffa(ROSSO), scudo: { largo: 0.32, alto: 0.32, m: SPICCHI(ROSSO) }, arma: 'lancia', monta: 'cavallo', cavallo: { manto: rgb('#8a5230'), crine: rgb('#2c1c14'), balza: true } },
   heavy_cavalry: { colore: PORPORA, petto: squame, capo: 'cresta', elmo: OTTONE, pennacchio: LINO, arma: 'spatha', mantello: stoffa(PORPORA), monta: 'cavallo', cavallo: { manto: rgb('#a9a49c'), crine: rgb('#4c4844'), balza: false } },
+};
+
+/** I fanti d'Occidente: gli stessi uomini, con lo scudo rettangolare. */
+const OCCIDENTE: Partial<Record<UnitaId, Stile>> = {
+  longsword: { ...ROMANI.longsword!, scudo: SAETTE },
+  hoplite: { ...ROMANI.hoplite!, scudo: RAGGI },
 };
 
 // ---- I popoli ----------------------------------------------------------------------
@@ -103,7 +124,7 @@ const pronti = new Map<string, Stile>();
 export function stile(id: UnitaId, chi: string): Stile {
   const k = `${id}-${chi}`, gia = pronti.get(k);
   if (gia) return gia;
-  const st = chi === 'romani' || chi === 'comandante' ? ROMANI[id]! : barbaro(id, chi);
+  const st = chi === 'romani' || chi === 'comandante' ? ROMANI[id]! : chi === 'occidente' ? OCCIDENTE[id]! : barbaro(id, chi);
   pronti.set(k, st);
   return st;
 }
@@ -130,10 +151,11 @@ function barbaro(id: UnitaId, chi: string): Stile {
 
 /** Tutto ciò che serve al gioco: chi, quale unità, quali azioni. */
 export const ELENCO: { id: UnitaId; chi: string; azioni: AzioneId[] }[] = [
-  ...(['longsword', 'hoplite', 'composite_bowman', 'cavalry'] as UnitaId[]).map((id) => ({ id, chi: 'romani', azioni: ['walk', 'attack', 'idle', 'death', ...(id === 'longsword' || id === 'hoplite' ? ['muro', 'tetto'] : [])] as AzioneId[] })),
+  ...(['longsword', 'hoplite', 'composite_bowman', 'cavalry'] as UnitaId[]).map((id) => ({ id, chi: 'romani', azioni: ['walk', 'attack', 'idle', 'death', ...(id === 'longsword' || id === 'hoplite' ? ['muro', 'tetto', 'esulta'] : [])] as AzioneId[] })),
+  ...(['longsword', 'hoplite'] as UnitaId[]).map((id) => ({ id, chi: 'occidente', azioni: ['walk', 'attack', 'idle', 'death', 'muro', 'tetto', 'esulta'] as AzioneId[] })),
   { id: 'heavy_cavalry', chi: 'comandante', azioni: ['walk', 'idle'] },
   ...FAZIONI.flatMap((f) => {
-    const l = (Object.keys(f.truppe) as UnitaId[]).map((id) => ({ id, chi: f.id, azioni: ['walk', 'attack', 'idle', 'death'] as AzioneId[] })), m = messaggeroDi(f.id) as UnitaId;
+    const l = (Object.keys(f.truppe) as UnitaId[]).map((id) => ({ id, chi: f.id, azioni: ['walk', ...(siLancia(id, f.id) ? ['corsa'] : []), ...(batteLoScudo(id) ? ['batte'] : []), 'attack', 'idle', 'death', ...(batteLoScudo(id) ? ['decapitato', 'testa'] : [])] as AzioneId[] })), m = messaggeroDi(f.id) as UnitaId;
     // Chi non ha cavalleggeri ne manda comunque uno a trattare: cammina e aspetta.
     return l.some((u) => u.id === m) ? l : [...l, { id: m, chi: f.id, azioni: ['walk', 'idle'] as AzioneId[] }];
   }),

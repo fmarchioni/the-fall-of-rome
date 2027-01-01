@@ -10,11 +10,16 @@
 // OBIETTIVO=HIBERNIA: le province accanto si preparano solo a prendere quella terra.
 // SORTITA=60: chi può intercetta in campo aperto con tutte le forze mobili, se vince almeno 60 volte su 100. SORTITA=uno: manda
 // sempre una sola unità, per vedere se conviene come trucco.
+// ODOACRE=terre: accetta di cedergli un terzo dell'Italia nel 476 (senza, rifiuta come Oreste).
+// RIPARAZIONI=0: quanti denari costa un portone sfondato (R-35); senza, quelli del gioco.
 // STORIA=0: senza la taratura storica. PROVA='{"engaged":0.3}': altri valori di HISTORY (src/data/history.ts).
+// STATO=src/theend/esempio.json: scrive lo stato finale (con una partita sola), per theend.html.
 // CAMPIONE=tools/aoe/out/campione.txt: battaglie pescate, centinaia di partite in un minuto (per tarare).
-import { affidaAiLegati, battagliaDiCampagna, esitoCampagna, pesoSortita, probabilitaVittoria, schieramento } from '../../src/battaglia/campagna';
+import { writeFileSync } from 'node:fs';
+import { affidaAiLegati, battagliaDiCampagna, esitoCampagna, pesoSortita, portoneSfondato, probabilitaVittoria, schieramento } from '../../src/battaglia/campagna';
 import { beginHistory } from '../../src/core/assaults';
 import { HOPELESS, bribesFor, evenFor, fieldRatio, retreatsFrom, termsFor } from '../../src/core/diplomacy';
+import { REPAIRS } from '../../src/core/economy';
 import { newGame, submitAbandon, submitBattle, submitBribe, submitIntercept, submitTreaty, type StepResult } from '../../src/core/engine';
 import type { GameEvent } from '../../src/core/events';
 import { canIntercept, maxSally, sallyForces } from '../../src/core/intercept';
@@ -29,6 +34,7 @@ import { fieldOffers } from '../../src/ui/treaties';
 import { campione, pescata } from './pescata';
 
 if (process.env.PROVA) Object.assign(HISTORY, JSON.parse(process.env.PROVA));
+if (process.env.RIPARAZIONI) REPAIRS.gate = Number(process.env.RIPARAZIONI);
 const N = Number(process.argv[2] ?? 5), politica = process.argv[3] ?? 'corrompi', primo = Number(process.argv[4] ?? 1);
 
 function mossa(s: GameState, conta: Record<string, number>): StepResult {
@@ -51,7 +57,7 @@ function mossa(s: GameState, conta: Record<string, number>): StepResult {
   if (politica !== 'guerra' && probabilitaVittoria(rapporto, p.stat > 0 ? 'fortino' : besieging(s, L) ? 'conquista' : 'campo') < 60) {
     const popoli = fieldFoes(s, L).sort((a, b) => foeCount(p, b) / evenFor(b) - foeCount(p, a) / evenFor(a));
     for (const foe of popoli) {
-      const offerte = fieldOffers(s, L, foe), denari = politica === 'senza' ? 0 : bribesFor(s, L, foe).at(-1)?.coins ?? 0;
+      const offerte = fieldOffers(s, L, foe).filter((k) => k !== 'foedus' || PROVINCES[L].name !== 'ITALIA' || !!process.env.ODOACRE), denari = politica === 'senza' ? 0 : bribesFor(s, L, foe).at(-1)?.coins ?? 0;
       const paga = (['market', 'office', 'pass', 'annual', 'tribute'] as const).find((k) => offerte.includes(k));
       if (s.history && politica !== 'senza') {
         if (offerte.includes('huns') && rapporto > 0.35) { segna('unni'); return submitTreaty(s, { kind: 'huns', foe }); }
@@ -77,7 +83,10 @@ function mossa(s: GameState, conta: Record<string, number>): StepResult {
   const e = esitoCampagna(b, prima);
   if (assalto) segna(`assalto ${PROVINCES[L].name} ${e.esito}`);
   segna(e.esito === 'won' ? 'vinte' : e.esito === 'lost' ? 'perse' : 'pari');
-  return submitBattle(s, e.dopo, e.esito);
+  const r = submitBattle(s, e.dopo, e.esito, { gate: portoneSfondato(b) });
+  if (p.stat) segna('assedi');
+  if (portoneSfondato(b)) segna(r.ok && isRoman(r.state.provinces[L]) ? 'portoni' : 'portoni e provincia');
+  return r;
 }
 
 /** OBIETTIVO=HIBERNIA: tutto per quella terra. Senza, si prende quello che capita. */
@@ -116,6 +125,7 @@ for (let seme = primo; seme < primo + N; seme++) {
       s.provinces.forEach((p, i) => { if (!inizio[i] && isRoman(p) && libera(p)) prese[PROVINCES[i].name] = (prese[PROVINCES[i].name] ?? 0) + 1; });
       perTurno.push(s.provinces.filter(isRoman).length); anno = s.year; }
   }
+  if (process.env.STATO) writeFileSync(process.env.STATO, `${JSON.stringify({ seme, state: s })}\n`);
   const province = s.provinces.flatMap((p, i) => (isRoman(p) ? [PROVINCES[i].name] : []));
-  console.log(JSON.stringify({ seme, province: province.length, quali: province, contese: s.result!.disputed.map((i) => PROVINCES[i].name), anno: s.result!.fall!.year, punti: s.result!.score, esito: s.result!.outcome, perTurno, conta, prese, orde }));
+  console.log(JSON.stringify({ seme, province: province.length, quali: province, contese: s.result!.disputed.map((i) => PROVINCES[i].name), anno: s.result!.fall!.year, punti: s.result!.score, esito: s.result!.outcome, perTurno, conta, prese, orde, domino: s.dominoes ?? [], battuti: s.beaten ?? [] }));
 }

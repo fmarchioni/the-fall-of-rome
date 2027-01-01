@@ -4,7 +4,7 @@
 // panel; the talks go on with the others. Then battle, losses; the engine is told as soon as
 // the battle ends, so a reload cannot undo it.
 
-import { affidaAiLegati, battagliaDiCampagna, esitoCampagna } from '../../battaglia/campagna';
+import { affidaAiLegati, battagliaDiCampagna, esitoCampagna, portoneSfondato } from '../../battaglia/campagna';
 import { mostraMessaggero } from '../../battaglia/messaggero';
 import { el, mostraScontro, titoloEsito } from '../../battaglia/scontro';
 import type { Battaglia } from '../../battaglia/sim';
@@ -14,7 +14,7 @@ import type { Movers } from '../../core/state';
 import { PROVINCES } from '../../data/provinces';
 import { foeWithArticle, provinceName } from '../text';
 import { fieldOffers } from '../treaties';
-import { abandonedText, factionOf, lossesTable, muster, sallyText, showChoices, stillHere, type BattleSite, type CommandCallbacks } from './choicesPanel';
+import { abandonedText, factionOf, lossesTable, muster, repairsNote, sallyText, showChoices, stillHere, type BattleSite, type CommandCallbacks } from './choicesPanel';
 
 /** True when the locally extracted graphics are there: the distributed build has none. */
 export function commanderAvailable(): Promise<boolean> {
@@ -74,8 +74,8 @@ export function showCommandBattle(root: HTMLElement, cb: CommandCallbacks): void
   };
   const settle = (b: Battaglia) => {
     const { dopo, esito } = esitoCampagna(b, now.before);
-    cb.outcome(dopo, esito);
-    return lossesTable(now.before, dopo);
+    const repairs = cb.outcome(dopo, esito, portoneSfondato(b));
+    return el('div', {}, ...repairsNote(repairs), lossesTable(now.before, dopo));
   };
 
   const fight = () => void mostraScontro(field, now.prep, {

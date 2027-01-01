@@ -1,7 +1,7 @@
 import { Vista } from '../src/battaglia/vista';
 import { describe, expect, it } from 'vitest';
-import { componi, FAZIONI } from '../src/battaglia/dati';
-import { attacca, batti, breccia, catapulteDi, colpisciOpera, consiglio, contromossa, coperto, dentro, eMacchina, faiTestuggine, manda, MURO_X, nuovaBattaglia, passo, PORTA_HP, probabilitaRotta, rapporto, repartoDiTipo, schema, schieraArcieri, schieraFanti, tattico, testuggine, type Battaglia, type Preparazione } from '../src/battaglia/sim';
+import { componi, FAZIONI, tipo } from '../src/battaglia/dati';
+import { attacca, batti, breccia, catapulteDi, colpisciOpera, consiglio, contromossa, coperto, dentro, eMacchina, faiTestuggine, manda, oltreMura, MURO_X, nuovaBattaglia, passo, PORTA_HP, probabilitaRotta, rapporto, repartoDiTipo, schema, schieraArcieri, schieraFanti, separaLancieri, tattico, testuggine, type Battaglia, type Preparazione } from '../src/battaglia/sim';
 
 const prep = (p: Partial<Preparazione> = {}): Preparazione => ({ scenario: 'fortino', fazione: 'visigothi', nemici: 40, romani: { mob: 10, stat: 8, aux: 8, cav: 4 }, seme: 7, ...p });
 const avanti = (b: Battaglia, s: number, ogni?: () => void) => { for (const fine = b.t + s; b.t < fine;) { passo(b); ogni?.(); } return b; };
@@ -167,6 +167,29 @@ describe('demo assedio', () => {
     expect(visto).toBe(true);
   });
 
+  it('consiglia di serrare i ranghi quando caricano i cavalieri, e solo allora', () => {
+    const detto = (fazione: string) => {
+      const b = nuovaBattaglia(prep({ scenario: 'campo', fazione, nemici: 60 })), testi = new Set<string>();
+      avanti(b, 60, () => {
+        const c = consiglio(b);
+        if (!c?.testo.startsWith('Arriva la cavalleria')) return;
+        testi.add(c.fai);
+        expect(b.comandi.nemici.ordini.cavalieri.che).not.toBe('tieni');
+      });
+      return [...testi];
+    };
+    expect(detto('ostragothi')).toEqual(['quadrato']);
+    expect(detto('scoti')).toEqual([]);
+  });
+
+  it('in città consiglia di serrare i ranghi prima che il portone cada', () => {
+    const b = nuovaBattaglia(prep({ nemici: 110 }));
+    avanti(b, 1);
+    expect(consiglio(b)?.fai).not.toBe('quadrato');
+    b.porta.hp = PORTA_HP * 0.3;
+    expect(consiglio(b)?.fai).toBe('quadrato');
+  });
+
   it('chi attacca fuori dalle mura sono i legionari mobili, non gli statici', () => {
     const b = nuovaBattaglia(prep()), v = b.omini.find((o) => o.lato === 'nemici')!;
     expect(attacca(b, 'romani', 'fanti', v.id)).toBe(true);
@@ -176,6 +199,42 @@ describe('demo assedio', () => {
     expect([...fuori]).not.toContain('hoplite');
     const solo = nuovaBattaglia(prep({ romani: { mob: 0, stat: 9, aux: 0, cav: 0 } }));
     expect(attacca(solo, 'romani', 'fanti', solo.omini.find((o) => o.lato === 'nemici')!.id)).toBe(false);
+  });
+
+  it('col giocatore i lancieri hanno ordini propri, e possono uscire dalla città', () => {
+    const b = nuovaBattaglia(prep()), v = b.omini.find((o) => o.lato === 'nemici')!;
+    separaLancieri(b);
+    expect(attacca(b, 'romani', 'lancieri', v.id)).toBe(true);
+    expect(b.comandi.romani.ordini.fanti.che).toBe('tieni');
+    const fuori = new Set<string>();
+    avanti(b, 18, () => { for (const o of b.omini) if (o.lato === 'romani' && o.sopra === undefined && !dentro(b, o)) fuori.add(o.tipo); });
+    expect([...fuori]).toEqual(['hoplite']);
+    // Richiamati in piazza, rientrano tutti e la porta si richiude.
+    const c = nuovaBattaglia(prep());
+    separaLancieri(c);
+    expect(manda(c, 'romani', 'lancieri', MURO_X + 90, 520)).toBe(true);
+    avanti(c, 14);
+    expect(c.omini.some((o) => o.tipo === 'hoplite' && !dentro(c, o))).toBe(true);
+    expect(manda(c, 'romani', 'lancieri', 350, 580)).toBe(true);
+    const posti = c.omini.filter((o) => o.lato === 'romani' && ['hoplite', 'longsword'].includes(o.tipo) && o.azione !== 'morto').map((o) => `${Math.round(o.slot.x)},${Math.round(o.slot.y)}`);
+    expect(new Set(posti).size).toBe(posti.length);
+    avanti(c, 20);
+    expect(c.omini.filter((o) => o.tipo === 'hoplite' && o.azione !== 'morto').every((o) => dentro(c, o))).toBe(true);
+  });
+
+  it('i lancieri fermi in città vanno da soli contro il più forte di chi è entrato', () => {
+    const b = nuovaBattaglia(prep());
+    separaLancieri(b);
+    const nemici = b.omini.filter((o) => o.lato === 'nemici' && !eMacchina(o)), vita = (o: typeof nemici[number]) => tipo(o.tipo).hp * tipo(o.tipo).danno;
+    const forte = [...nemici].sort((p, q) => vita(q) - vita(p))[0], debole = [...nemici].sort((p, q) => vita(p) - vita(q))[0];
+    expect(vita(forte)).toBeGreaterThan(vita(debole));
+    // Il debole è entrato più vicino, il forte più lontano.
+    Object.assign(forte, { x: 560, y: 620, hp: 1e6 });
+    Object.assign(debole, { x: 520, y: 560, hp: 1e6 });
+    const lancieri = b.omini.filter((o) => o.tipo === 'hoplite'), media = () => lancieri.reduce((s, o) => s + Math.hypot(o.x - forte.x, o.y - forte.y), 0) / lancieri.length, prima = media();
+    avanti(b, 5, () => { Object.assign(forte, { x: 560, y: 620 }); Object.assign(debole, { x: 520, y: 560 }); });
+    expect(media()).toBeLessThan(prima - 60);
+    expect(lancieri.some((o) => o.bersaglio === forte.id || Math.hypot(o.x - forte.x, o.y - forte.y) < 45)).toBe(true);
   });
 
   const assalto = (p: Partial<Preparazione> = {}) => prep({ scenario: 'conquista', nemici: 30, romani: { mob: 24, stat: 0, aux: 10, cav: 5 }, ...p });
@@ -201,6 +260,24 @@ describe('demo assedio', () => {
     const esito = (p: Partial<Preparazione>) => { const b = nuovaBattaglia(assalto(p), { romani: true, nemici: true }); while (!b.esito && b.t < 400) passo(b); return b.esito; };
     expect(esito({ nemici: 14 })).toBe('vittoria');
     expect(esito({ nemici: 70, romani: { mob: 16, stat: 0, aux: 6, cav: 3 } })).toBe('sconfitta');
+  });
+
+  it('conquista: la guarnigione sta tutta dentro il fortino, anche con molti cavalieri', () => {
+    for (const fazione of ['berberi', 'arabi', 'hunni', 'armenii']) {
+      const b = nuovaBattaglia(assalto({ fazione, nemici: 70 }));
+      for (const o of b.omini) if (o.lato === 'nemici') expect(dentro(b, o) || o.sopra !== undefined).toBe(true);
+    }
+  });
+  it('conquista: contro pochi assalitori fermi la guarnigione esce, e l’avviso sulle catapulte è vero', () => {
+    const pochi = { nemici: 70, romani: { mob: 4, stat: 0, aux: 2, cav: 0 }, limite: 240 };
+    // I Berberi hanno cavalieri: escono contro la catapulta sola. Gli Scoti no: escono in massa a breccia aperta.
+    for (const fazione of ['berberi', 'scoti']) {
+      const b = nuovaBattaglia(assalto({ ...pochi, fazione }));
+      let avvisi = 0;
+      while (!b.esito) { passo(b); if (consiglio(b)?.testo.startsWith('Escono')) { avvisi++; expect(b.comandi.nemici.ordini.cavalieri.che).not.toBe('tieni'); } }
+      expect(b.esito).toBe('sconfitta');
+      expect(avvisi > 0).toBe(fazione === 'berberi');
+    }
   });
 
   it('punta e attacca: un reparto va dove si clicca e ci resta', () => {
@@ -229,6 +306,36 @@ describe('demo assedio', () => {
       expect(b.omini.some((o) => dentro(b, o))).toBe(false);
       expect(b.eventi.some((e) => e.tipo === 'porta' || e.tipo === 'porta-giu')).toBe(false);
     }
+  });
+
+  it('campo aperto: gli arcieri barbari coprono i loro fanti da dietro, e la salva arriva prima dell’urto', () => {
+    for (const fazione of ['saxones', 'picti', 'visigothi']) {
+      const b = nuovaBattaglia(prep({ scenario: 'campo', fazione, nemici: 50 })), x = (r: string) => { const l = b.omini.filter((o) => o.lato === 'nemici' && o.azione !== 'morto' && repartoDiTipo(o.tipo) === r); return l.reduce((s, o) => s + o.x, 0) / l.length; };
+      let salva = false;
+      while (b.t < 40 && !b.omini.some((o) => o.lato === 'romani' && repartoDiTipo(o.tipo) === 'fanti' && b.t - o.mischiaA < 1)) { passo(b); salva ||= !!b.salva; expect(x('tiratori'), fazione).toBeGreaterThan(x('fanti')); }
+      expect(b.t, fazione).toBeLessThan(40);
+      expect(salva, fazione).toBe(true);
+    }
+  });
+
+  it('campo aperto: la carica sul fianco ferma i barbari che avanzano, e i consigli la chiamano al momento giusto', () => {
+    const gioca = (carica: boolean) => {
+      const b = nuovaBattaglia(prep({ scenario: 'campo', fazione: 'saxones', nemici: 60 })), detti: string[] = [];
+      while (b.t < 60 && !b.omini.some((o) => o.lato === 'romani' && repartoDiTipo(o.tipo) === 'fanti' && b.t - o.mischiaA < 1)) {
+        const c = consiglio(b);
+        if (c && detti.at(-1) !== c.testo) detti.push(c.testo);
+        if (c?.fai === 'testuggine') faiTestuggine(b, 'romani');
+        if (carica && c?.testo.startsWith('Vengono avanti')) attacca(b, 'romani', 'cavalieri', b.omini.find((o) => o.lato === 'nemici' && repartoDiTipo(o.tipo) === 'fanti' && o.azione !== 'morto')!.id);
+        if (c?.testo.startsWith('Li avete scossi')) manda(b, 'romani', 'cavalieri', 300, 130);
+        passo(b);
+      }
+      return { t: b.t, detti: detti.join(' | '), scossi: b.omini.some((o) => o.scossoFino !== undefined) };
+    };
+    const con = gioca(true), senza = gioca(false);
+    expect(con.detti).toMatch(/Vengono avanti.*Li avete scossi/);
+    expect(con.scossi).toBe(true);
+    expect(senza.scossi).toBe(false);
+    expect(con.t).toBeGreaterThan(senza.t + 2);
   });
 
   it('campo aperto: all’attacco avanzano tutti i fanti, statiche comprese', () => {
@@ -303,5 +410,29 @@ describe('demo assedio', () => {
     expect(JSON.stringify(b)).toBe(JSON.stringify(a));
     expect(salto).toBeLessThan(5); // px a quadro: niente scatti
     expect(giri / b.omini.length / (25 / 60)).toBeLessThan(8); // voltate al minuto per omino
+  });
+});
+
+describe('arcieri romani sotto un forte', () => {
+  const assedio = () => nuovaBattaglia({ scenario: 'conquista', fazione: 'visigothi', nemici: 46, romani: { mob: 14, stat: 0, aux: 14, cav: 4 }, seme: 11 });
+  it('tirano sia a chi è sulle mura sia, in alto, a chi è dentro', () => {
+    const b = assedio(), sulle = new Set<number>(), dentroLe = new Set<number>(), porta = b.omini.find((o) => o.lato === 'nemici' && o.sopra !== undefined)!;
+    attacca(b, 'romani', 'tiratori', porta.id);
+    while (!b.esito && !breccia(b) && b.t < 40) {
+      passo(b);
+      for (const p of b.tiri) if (p.lato === 'romani' && p.arma === 'freccia') {
+        const v = b.omini[p.bersaglio];
+        if (p.parabola) dentroLe.add(v.id); else if (v.sopra !== undefined) sulle.add(v.id);
+      }
+    }
+    expect(sulle.size).toBeGreaterThan(2);
+    expect(dentroLe.size).toBeGreaterThan(2);
+  });
+  it('se si indica uno di quelli dentro, lo colpiscono senza entrare', () => {
+    const b = assedio(), v = b.omini.find((o) => o.lato === 'nemici' && o.sopra === undefined && repartoDiTipo(o.tipo) === 'fanti')!, hp = v.hp;
+    expect(attacca(b, 'romani', 'tiratori', v.id)).toBe(true);
+    while (!b.esito && !breccia(b) && v.hp === hp && b.t < 40) passo(b);
+    expect(v.hp).toBeLessThan(hp);
+    for (const o of b.omini) if (o.lato === 'romani' && o.tipo === 'composite_bowman') { expect(dentro(b, o)).toBe(false); expect(oltreMura(b, o, v)).toBe(true); }
   });
 });

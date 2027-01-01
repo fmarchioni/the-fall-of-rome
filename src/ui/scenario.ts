@@ -1,10 +1,10 @@
-// The end of the game as an alternative history: a map of Rome after 450 and the fate of each piece (core/scenario.ts).
+// The end of the game as an alternative history: a map of Rome after the last turn and the fate of each piece (core/scenario.ts).
 
 import { FALL_OF_EAST, WEST, scenario, type Piece } from '../core/scenario';
 import { REAL_FALL } from '../data/history';
 import { MAP_H, MAP_W, SHAPES } from '../data/mapShapes';
 import { INITIAL_ROMAN_PROVINCES, PROVINCES } from '../data/provinces';
-import { hostilePresence, isRoman, type GameState } from '../core/state';
+import { hostilePresence, isRoman, italyLost, shownYear, type GameState } from '../core/state';
 import { MAPPA } from './mappa';
 import { listed, provinceName } from './text';
 
@@ -48,12 +48,12 @@ function mapHtml(s: GameState): string {
     const side = i >= INITIAL_ROMAN_PROVINCES ? 'new' : WEST.includes(i) ? 'west' : 'east', disputed = hostilePresence(s.provinces[i]) > 0;
     return `<path d="${d}" fill-rule="evenodd" class="${side}${disputed ? ' contested' : ''}"><title>${provinceName(i)}${disputed ? ' (contesa)' : ''}</title></path>`;
   }).join('');
-  return `<svg class="scenario-map" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="Le terre romane dopo il 450"><image href="${MAPPA}" width="${MAP_W}" height="${MAP_H}" preserveAspectRatio="none"/><g>${shapes}</g></svg>
+  return `<svg class="scenario-map" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="Le terre romane nel ${shownYear(s.year)}"><image href="${MAPPA}" width="${MAP_W}" height="${MAP_H}" preserveAspectRatio="none"/><g>${shapes}</g></svg>
     <p class="scenario-key"><span class="west">Occidente</span><span class="east">Oriente</span><span class="new">Conquiste</span><span class="contested">Più chiara: contesa</span></p>`;
 }
 
 export function scenarioHtml(s: GameState): string {
   const { west, east, wholeWest } = scenario(s);
-  return `<section class="scenario"><h2>La storia che hai scritto</h2>${mapHtml(s)}
-    <ul>${west.length ? west.map((p) => westHtml(p, wholeWest)).join('') : '<li><h3>L’Occidente</h3><p>Nel 450 è già tutto perduto.</p></li>'}${eastHtml(east)}</ul></section>`;
+  return `<section class="scenario"><h2>La storia che hai scritto</h2>${italyLost(s) ? `<p><strong>Nel ${shownYear(s.year)} cade l’Italia, e con lei l’impero d’Occidente.</strong>${west.length ? ' Le province rimaste vanno avanti da sole.' : ''}</p>` : ''}${mapHtml(s)}
+    <ul>${west.length ? west.map((p) => westHtml(p, wholeWest)).join('') : '<li><h3>L’Occidente</h3><p>Nel ${shownYear(s.year)} è già tutto perduto.</p></li>'}${eastHtml(east)}</ul></section>`;
 }

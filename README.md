@@ -127,11 +127,27 @@ e `battaglia` (quelle guidate dal giocatore; in `attesa` i secondi che suonano m
 secondi di dissolvenza. Per aggiungere un brano copia l'mp3 nella cartella e scrivi il nome nell'elenco. Vale per il server di sviluppo e per `dist-personale/` (lì modifica `dist-personale/musica/`, oppure rilancia
 `npm run build:personale`). Lo standalone da distribuire e lo zip restano senza musica: i diritti non sono verificati.
 
+Esperimento, solo in `battaglia.html`: la voce `prova` di `musica.js` dà un brano che si ripete mentre si compone l'esercito e uno in
+battaglia, coi secondi di dissolvenza (`esce`, `entra`). Prima di cominciare i nemici battono le armi sugli scudi (`avvio`); Spazio salta. Due secondi dopo il primo ordine d'attacco, o dopo aver mandato un reparto incontro ai nemici (`ritardoPicco`), o all'urto se arrivano prima i nemici, entra `picco`, che sale poco per volta (`crescePicco`) mentre i rumori calano un po' (`suoniPicco`) fino alla fine dello scontro; dopo, quando la cavalleria urta il nemico la musica
+sale ancora per qualche secondo (`spinta`, `spintaDura`). Il gioco vero non la usa.
+
+## Introduzione e finale
+
+- `intro.html` (`src/intro/`): il Commodore 64, il video e le due pagine di racconto. `?ritmo=3` la accelera.
+- `theend.html` (`src/theend/`): il finale, un minuto e quaranta montato sulla musica. `?da=60` parte dal secondo 60, `?ritmo=2` va al doppio.
+  I testi sono in `racconto.ts`, i tempi nelle prime righe di `main.ts`, video e musica in `finale/`.
+  Per ora mostra una partita media di taratura, `esempio.json`, che si rifà con
+  `STATO=src/theend/esempio.json npx vite-node tools/aoe/partite.ts 1 corrompi 8`.
+
 ## Suoni delle battaglie
 
 I suoni della modalità Comandante stanno in `sounds/`: `marcia.mp3` (fanti in movimento), `cavalli.mp3` (cavalleria in
 movimento), `sword.mp3`, `sword2.mp3` e `thud.mp3` (colpi di spada, alternati), `arrow.mp3` (frecce scoccate), `horn.mp3` (i nemici vanno all'attacco), `scream.mp3` (chi cade: ogni volta tono, durata e volume diversi) e `shout.mp3` (urla: volume medio prima del contatto, massimo nel pieno della
-mischia). Per cambiarne uno basta sostituire il file con lo stesso nome; i volumi sono in cima a `src/battaglia/suoni.ts`.
+mischia). `urlo_barbari.mp3` e `urlo_barbari2.mp3` (e le versioni allungate `*_lungo`, `*_lunghissimo`) sono i barbari che si lanciano: quattro voci insieme, diverse per tono, durata e volume, finché non vengono fermati. Per cambiarne uno basta sostituire il file con lo stesso nome; i volumi sono in cima a `src/battaglia/suoni.ts`.
+Le voci del generale (`tenete_la_linea`, `allargate_la_linea`, `testuggine`, `cavalleria_all_attacco`, `lancieri_all_attacco`, `aprite_le_porte_annientateli`,
+`soldati_avanzate`, `breccia_entrate`, `rientrate_in_citta`)
+partono quando lampeggia l'ordine corrispondente; `stanno_cedendo` quando il morale dei nemici crolla, `roma_ha_vinto` quando compare il riquadro della vittoria. Quale voce per
+quale ordine lo decide `voceDi` in `suoni.ts`.
 Come la musica, restano fuori dallo standalone e dallo zip: i diritti non sono verificati.
 
 ## Limiti noti
@@ -159,6 +175,7 @@ indietro per tornare alla veduta d'insieme. Funziona anche in pausa e durante le
 npm run aoe:atlanti       # una volta: estrae gli sprite in aoe-locale/
 npm run build:personale   # crea dist-personale/fall-of-rome.html (gioco) e battaglia.html, da aprire con un doppio clic
 npm run soldati           # ridisegna i soldati originali (Romani e barbari) in soldati-originali/, qualche minuto
+npx vite-node tools/crollo-porta.ts <fotogrammi>   # la porta di città che crolla, dal video in assets/porta/ (fotogrammi PNG a 24 al secondo)
 npm run fortezza          # ridisegna mura, torri e macchine d'assedio romane in fortezza-romana/, meno di un minuto
 npm run dev               # oppure: /battaglia.html dal server di sviluppo
 ```

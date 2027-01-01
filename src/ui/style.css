@@ -429,6 +429,21 @@ button.gen-slot { justify-content: flex-start; border-style: solid; color: var(-
 .front .cmd-losses :is(td, th) { padding: 0.15rem 0.3rem; text-align: right; font-weight: normal; }
 .front .cmd-losses :is(td, th):first-child { text-align: left; }
 
+/* Forze della campagna e unità in battaglia, una sopra l'altra. */
+.confronto { width: 100%; margin: 0.4rem 0; border-collapse: collapse; font-size: 15px; }
+.confronto :is(td, th) { padding: 0.15rem 0.5rem 0.15rem 0; text-align: left; vertical-align: top; font-weight: normal; }
+.confronto tr:first-child th, .confronto th:first-child { opacity: 0.75; font-size: 14px; }
+
+strong.chance-good { color: var(--good, #8fcf7a); }
+strong.chance-bad { color: var(--bad, #ff8a7a); }
+
+/* Who is coming, and what happened in the real history (episodes.ts). */
+.storia { margin: 0.7rem 0; padding: 0.1rem 0.7rem; border-left: 3px solid var(--gold, #c9a227); }
+.storia p { margin: 0.45rem 0; }
+.nella-storia { font-size: 14px; line-height: 1.4; }
+.nella-storia b { color: var(--gold, #c9a227); }
+.nella-storia b::after { content: ' ·'; }
+
 /* Troops sent out to meet the enemies in the open (choicesPanel.ts). */
 .sortita .notizia { padding: 0.4rem 0.6rem; background: #f3e9d2; color: #2a1d10; border-radius: 6px; }
 .sortita .invio { display: flex; align-items: center; gap: 0.5rem; margin: 0.25rem 0; }
@@ -459,3 +474,7 @@ button.gen-slot { justify-content: flex-start; border-style: solid; color: var(-
 /* Coming from the introduction the game emerges from black */
 html.da-intro body::after { content: ''; position: fixed; inset: 0; z-index: 99; background: #000; pointer-events: none; animation: emerge 2.5s 0.2s ease-out both; }
 @keyframes emerge { to { opacity: 0; visibility: hidden; } }
+
+/* Fade to the finale (theend.html). */
+.to-film { position: fixed; inset: 0; z-index: 99; background: #000; animation: to-film 1.5s ease-in both; }
+@keyframes to-film { from { opacity: 0; } }

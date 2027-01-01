@@ -3,7 +3,8 @@
 // urla, col volume che segue quello che succede sul campo. Elementi <audio>, perché si gioca anche da file://.
 import { SUONI } from './aoeManifest';
 import { tipo } from './dati';
-import type { Battaglia, Evento } from './sim';
+import { repartoDi, type Battaglia, type Consiglio, type Evento, type Omino, type Reparto } from './sim';
+import type { Punto } from './vedute';
 
 export type Fondo = 'marcia' | 'cavalli' | 'urla';
 /**
@@ -42,6 +43,44 @@ export function livelli(b: Battaglia): Record<Fondo, number> {
     cavalli: Math.sqrt(Math.min(1, cavalli / TANTI.cavalli)),
     urla: URLA_ATTESA + (1 - URLA_ATTESA) * scontro,
   };
+}
+
+/** La voce del generale (sounds/<nome>.mp3, 2-3 s l'una). */
+export type Voce = 'testuggine' | 'allargate_la_linea' | 'tenete_la_linea' | 'cavalleria_all_attacco' | 'lancieri_all_attacco' | 'aprite_le_porte_annientateli' | 'soldati_avanzate' | 'breccia_entrate' | 'rientrate_in_citta' | 'stanno_cedendo' | 'roma_ha_vinto';
+/** `volume` delle voci, quanto restano i suoni di fondo mentre il generale parla, e secondi prima di ripetere lo stesso ordine (la testuggine prima: ogni salva è nuova). */
+const GENERALE = { volume: 1, fondo: 0.5, ripete: 20, salva: 8 };
+/** Sotto questo morale i nemici "stanno per cedere" (lo dice anche la barra in alto). */
+export const CEDONO = 25;
+
+/** Che cosa grida il generale per il consiglio che lampeggia; niente, se per quell'ordine non c'è una voce. */
+export function voceDi(c: Consiglio): Voce | undefined {
+  if (c.fai === 'testuggine') return 'testuggine';
+  if (c.fai === 'linea') return 'allargate_la_linea';
+  if (c.fai === 'quadrato') return 'tenete_la_linea';
+  if (c.mossa === 'sortita') return 'aprite_le_porte_annientateli';
+  if (c.mossa === 'breccia') return 'breccia_entrate';
+  if (c.mossa === 'rientro') return 'rientrate_in_citta';
+  if (!c.mossa) return undefined;
+  return c.fai === 'cavalieri' ? 'cavalleria_all_attacco' : c.fai === 'lancieri' ? 'lancieri_all_attacco' : 'soldati_avanzate';
+}
+
+/** Decide che cosa dire e quando: una battuta per volta, e lo stesso ordine non prima di un po'. */
+export class Generale {
+  private detto = new Map<Voce, number>();
+  /** `parla`: la voce che si sta ancora sentendo. `finale`: sullo schermo c'è il riquadro con l'esito. */
+  prossima(b: Battaglia, c: Consiglio | undefined, parla: Voce | undefined, finale = false): Voce | undefined {
+    const v = this.scelta(b, c, finale);
+    // La vittoria copre tutto; la salva non aspetta; il resto attende che la frase finisca.
+    if (!v || v === parla || (parla && v !== 'roma_ha_vinto' && v !== 'testuggine')) return undefined;
+    this.detto.set(v, b.t);
+    return v;
+  }
+  private scelta(b: Battaglia, c: Consiglio | undefined, finale: boolean): Voce | undefined {
+    if (b.esito) return finale && b.esito === 'vittoria' && !this.detto.has('roma_ha_vinto') ? 'roma_ha_vinto' : undefined;
+    const ordine = c && voceDi(c);
+    if (ordine && b.t - (this.detto.get(ordine) ?? -1e9) >= (ordine === 'testuggine' ? GENERALE.salva : GENERALE.ripete)) return ordine;
+    return b.comandi.nemici.morale < CEDONO && !this.detto.has('stanno_cedendo') ? 'stanno_cedendo' : undefined;
+  }
 }
 
 const BATTITO = 50;
@@ -118,8 +157,68 @@ export function variaGrido(caso: () => number = Math.random): { tono: number; vo
   return { tono: 0.78 + caso() * 0.5, volume: GRIDO.volume * (0.45 + caso() * 0.55), da, a: da + dura, sfuma: dura * (0.25 + caso() * 0.35) };
 }
 
+/** Le urla dei barbari che si lanciano: quante voci insieme, di quanto cambia il tono, e secondi per tacere all'urto. */
+const ORDA = { brevi: ['urlo_barbari', 'urlo_barbari2'], lunghi: ['urlo_barbari_lungo', 'urlo_barbari2_lungo', 'urlo_barbari_lunghissimo'], voci: 4, tono: [0.86, 1.14], volume: [0.4, 1], tace: 0.6 };
+/** Dal numero di barbari in corsa: urlano da quando si lanciano finché circa metà è stata fermata; poi serve un'altra ondata. */
+export class Orda {
+  private massimo = 0;
+  private minimo = 0;
+  urla = false;
+  conta(n: number): boolean {
+    if (this.urla) {
+      this.massimo = Math.max(this.massimo, n);
+      if (n < this.massimo * 0.5) { this.urla = false; this.minimo = n; }
+    } else {
+      this.minimo = Math.min(this.minimo, n);
+      if (n >= this.minimo + 5) { this.urla = true; this.massimo = n; }
+    }
+    return this.urla;
+  }
+}
+/** Un reparto romano è in marcia verso un punto vicino ai nemici: per chi guarda è un attacco, anche se si è cliccato il terreno. */
+function incontro(b: Battaglia, r: Reparto): boolean {
+  const gente = b.omini.filter((o) => o.lato === 'romani' && o.azione !== 'morto' && o.sopra === undefined && repartoDi(b, o) === r);
+  if (!gente.length) return false;
+  const m = (k: 'x' | 'y', di: (o: Omino) => Punto) => gente.reduce((s, o) => s + di(o)[k], 0) / gente.length, qui = { x: m('x', (o) => o), y: m('y', (o) => o) }, la = { x: m('x', (o) => o.slot), y: m('y', (o) => o.slot) };
+  const nemico = (p: Punto) => b.omini.reduce((d, o) => (o.lato === 'nemici' && o.azione !== 'morto' ? Math.min(d, Math.hypot(o.x - p.x, o.y - p.y)) : d), Infinity);
+  return Math.hypot(la.x - qui.x, la.y - qui.y) > 60 && nemico(la) < 220 && nemico(la) < nemico(qui);
+}
+/**
+ * Riconosce l'inizio dello scontro, una volta sola per battaglia: `ritardo` secondi dopo che fanti, lancieri o cavalieri romani
+ * hanno avuto il primo ordine d'attacco, o sono stati mandati incontro al nemico, o quando i due eserciti si urtano, se succede prima. `dt`: secondi veri dall'ultima chiamata.
+ */
+export class Scontro {
+  private urtato = false;
+  private daOrdine = 0;
+  nuovo(b: Battaglia, dt = 0, ritardo = Infinity): boolean {
+    if (this.urtato || b.esito) return false;
+    const o = b.comandi.romani.ordini;
+    // Conta dal primo ordine, anche se poi il reparto viene richiamato.
+    if (this.daOrdine || (['fanti', 'lancieri', 'cavalieri'] as const).some((r) => o[r].che !== 'tieni' || incontro(b, r))) this.daOrdine += dt;
+    if (this.daOrdine >= ritardo) return (this.urtato = true);
+    const combatte = (o: Omino) => ['fanti', 'cavalieri'].includes(tipo(o.tipo).classe) && o.azione !== 'morto', mischia = (o: Omino) => b.t - o.mischiaA < 0.5;
+    // Chi batte una porta non è ancora allo scontro: ci vuole gente in mischia da tutte e due le parti.
+    const lati = new Set(b.omini.filter((o) => combatte(o) && mischia(o)).map((o) => o.lato));
+    return (this.urtato = lati.size === 2);
+  }
+}
+/** Secondi senza colpi dopo i quali un nuovo urto della cavalleria conta come un'altra carica. */
+const NUOVA_CARICA = 8;
+/** Riconosce il primo colpo di ogni carica della cavalleria romana. */
+export class Urto {
+  private ultimo = -1e9;
+  nuovo(l: Evento[], t: number): boolean {
+    if (!l.some((e) => e.tipo === 'mischia' && e.chi === 'cavalry')) return false;
+    const primo = t - this.ultimo > NUOVA_CARICA;
+    this.ultimo = t;
+    return primo;
+  }
+}
+
 export class Suoni {
   attivi = true;
+  /** Quanto restano forti i rumori (non le voci del generale) mentre la musica sale. */
+  quota = 1;
   private ultimo: Record<string, number> = {};
   private scelto: Record<string, number> = {};
   private scorta = new Map<string, HTMLAudioElement[]>();
@@ -132,6 +231,14 @@ export class Suoni {
   private fermi = true;
   private vistoA = 0;
   private tromba?: HTMLAudioElement;
+  private voci = new Map<Voce, HTMLAudioElement>();
+  private voce?: Voce;
+  private generale = new Generale();
+  private orda = new Orda();
+  /** Le voci dell'orda: quando può ripartire ognuna, e il suo volume. */
+  private gridano: { a: HTMLAudioElement; file: Map<string, HTMLAudioElement>; daA: number; volume: number }[] = [];
+  private ordaVolume = 0;
+  private ordaA = 0;
   /** la battaglia seguita, e se i nemici stavano già attaccando */
   private seguita?: Battaglia;
   private attaccavano = false;
@@ -142,12 +249,15 @@ export class Suoni {
     this.vistoA = performance.now();
     this.fermi = pausa;
     this.voluti = livelli(b);
-    if (this.seguita !== b) { this.seguita = b; this.attaccavano = false; this.tromba?.pause(); }
+    for (const k of Object.keys(this.voluti) as Fondo[]) this.voluti[k] *= this.quota * (this.parla() ? GENERALE.fondo : 1);
+    if (this.seguita !== b) { this.seguita = b; this.attaccavano = false; this.tromba?.pause(); this.taci(); this.generale = new Generale(); this.orda = new Orda(); }
+    this.urlaOrda(b, pausa);
     const attaccano = b.comandi.nemici.fuori && !b.esito;
     if (attaccano && !this.attaccavano) this.cornoNemico();
     this.attaccavano = attaccano;
     if (this.tromba && !this.tromba.ended && !this.tromba.error) {
       this.tromba.muted = !this.attivi;
+      this.tromba.volume = 0.7 * this.quota;
       if (pausa) this.tromba.pause();
       else if (this.tromba.paused) this.tromba.play().catch(() => undefined);
     }
@@ -162,8 +272,60 @@ export class Suoni {
     }, BATTITO);
   }
 
+  /** Mentre i barbari corrono all'assalto urlano in quattro per volta, sfalsati e ognuno col suo tono; all'urto tacciono. */
+  private urlaOrda(b: Battaglia, pausa: boolean): void {
+    const ora = performance.now(), dt = Math.min(0.1, (ora - this.ordaA) / 1000);
+    this.ordaA = ora;
+    const n = b.omini.reduce((s, o) => s + (o.corre && o.lato === 'nemici' && o.azione === 'cammina' ? 1 : 0), 0);
+    const urla = this.orda.conta(b.esito ? 0 : n) && this.attivi && !pausa;
+    if (urla && !this.ordaVolume) for (const g of this.gridano) g.daA = ora + Math.random() * 500;
+    this.ordaVolume = urla ? 1 : Math.max(0, this.ordaVolume - dt / ORDA.tace);
+    if (urla && !this.gridano.length) for (let k = 0; k < ORDA.voci; k++) this.gridano.push({ a: new Audio(), file: new Map([...ORDA.brevi, ...ORDA.lunghi].map((f) => [f, new Audio(`sounds/${f}.mp3`)])), daA: ora + k * 130, volume: 1 });
+    for (const [k, g] of this.gridano.entries()) {
+      if (!this.ordaVolume) { if (!g.a.paused) g.a.pause(); continue; }
+      g.a.volume = g.volume * this.ordaVolume * Math.sqrt(this.quota);
+      if (!urla || ora < g.daA || !(g.a.paused || g.a.ended)) continue;
+      // Due voci tengono l'urlo lungo, le altre pescano a caso: brevi e lunghi si accavallano sempre.
+      const [basso, alto] = ORDA.tono, [piano, forte] = ORDA.volume, giro = k % 2 || Math.random() < 0.3 ? ORDA.lunghi : ORDA.brevi;
+      g.a = g.file.get(giro[Math.floor(Math.random() * giro.length)])!;
+      g.a.preservesPitch = false; // più veloce = più acuto
+      g.a.playbackRate = basso + Math.random() * (alto - basso);
+      g.volume = piano + Math.random() * (forte - piano);
+      g.a.volume = g.volume * this.ordaVolume * Math.sqrt(this.quota);
+      g.a.currentTime = 0;
+      g.a.play().catch(() => undefined);
+      g.daA = ora + 300 + Math.random() * 500;
+    }
+  }
+
+  private parla(): Voce | undefined {
+    const a = this.voce && this.voci.get(this.voce);
+    return a && !a.paused && !a.ended ? this.voce : undefined;
+  }
+  private taci(): void {
+    if (this.voce) this.voci.get(this.voce)?.pause();
+    this.voce = undefined;
+  }
+  /** Il generale dà a voce l'ordine che lampeggia sulla pulsantiera, e annuncia la vittoria. Da chiamare dopo `segui`. */
+  ordina(b: Battaglia, c: Consiglio | undefined, finale = false): void {
+    if (!this.attivi) return this.taci();
+    const v = this.fermi ? undefined : this.generale.prossima(b, c, this.parla(), finale);
+    if (!v) return;
+    this.taci();
+    let a = this.voci.get(v);
+    if (!a) this.voci.set(v, a = new Audio(`sounds/${v}.mp3`));
+    this.voce = v;
+    a.volume = GENERALE.volume;
+    a.currentTime = 0;
+    a.play().catch(() => undefined);
+  }
+
   /** Volumi dei suoni continui, per i controlli nel browser. */
   stato(): Record<string, number> { return { ...Object.fromEntries(this.cicli.map(([n, c]) => [n, +c.volume.toFixed(2)])), corno: +(this.tromba?.currentTime ?? 0).toFixed(1) }; }
+  /** La battuta in corso, per i controlli nel browser. */
+  battuta(): string { return this.parla() ?? ''; }
+  /** Quante voci dell'orda si sentono, e con che volume. */
+  ordaOra(): string { return this.gridano.filter((g) => !g.a.paused && !g.a.ended).map((g) => `${g.a.src.replace(/.*urlo_|\.mp3/g, '')} ${g.a.volume.toFixed(2)}`).join(', '); }
 
   private suona(nome: string): void {
     const ora = performance.now(), giro = NOSTRI[nome], n = giro?.length ?? SUONI[nome];
@@ -186,6 +348,7 @@ export class Suoni {
       a.playbackRate = 0.85 + Math.random() * 0.35;
       a.volume *= 0.6 + Math.random() * 0.4;
     }
+    a.volume *= this.quota;
     a.currentTime = nostro?.da ?? 0;
     a.play().catch(() => undefined);
   }
@@ -202,6 +365,7 @@ export class Suoni {
       const voce = a, v = variaGrido();
       voce.preservesPitch = false; // più veloce = più acuto
       voce.playbackRate = v.tono;
+      v.volume *= this.quota;
       voce.volume = v.volume;
       voce.currentTime = v.da;
       voce.play().then(() => {
@@ -234,7 +398,7 @@ export class Suoni {
         f.type = 'lowpass';
         f.frequency.value = 750;
         g.gain.setValueAtTime(0, t);
-        g.gain.linearRampToValueAtTime(0.16, t + 0.1);
+        g.gain.linearRampToValueAtTime(0.16 * this.quota, t + 0.1);
         g.gain.linearRampToValueAtTime(0, t + 0.75);
         o.connect(f).connect(g).connect(x.destination);
         o.start(t);

@@ -114,8 +114,9 @@ export function leggi(file: string): Slp {
   return { b, versione, fotogrammi: Array.from({ length: n }, (_, k) => info(b, 32 + k * 32)), ombre: [] };
 }
 
-/** I fotogrammi con pixel BGRA a 32 bit (fuoco, fumo, polvere): questo decoder non li legge ancora. */
-export const a32bit = (f: Fotogramma) => (f.props & 0x08000000) !== 0;
+/** Gli effetti (fuoco, fumo, polvere), `props` 0x08000000: sono a 8 bit anche loro, ma con la palette EFFETTI. */
+export const effetto = (f: Fotogramma) => (f.props & 0x08000000) !== 0;
+export const EFFETTI = 'effects.pal';
 
 /**
  * I pixel RGBA di un fotogramma a 8 bit. `colori` è la palette del fotogramma (PALETTE_DI[(props >> 16) & 255]),
@@ -123,7 +124,6 @@ export const a32bit = (f: Fotogramma) => (f.props & 0x08000000) !== 0;
  * (l'indice nella palette del giocatore), per ritingerli nel gioco con un colore qualunque.
  */
 export function rgba(s: Slp, f: Fotogramma, colori: Rgb[], squadra: Rgb[]): { px: Uint8Array; maschera: Uint8Array } {
-  if (a32bit(f)) throw new Error('fotogramma a 32 bit: non ancora decodificato (vedi docs/battaglie-aoe.md)');
   const { b } = s;
   const px = new Uint8Array(f.w * f.h * 4);
   const maschera = new Uint8Array(f.w * f.h * 4);
@@ -181,8 +181,8 @@ export function foglio(file: string, giocatore: Giocatore = 'red', passo = 5): I
   const squadra = palette(`playercolor_${giocatore}.pal`);
   for (let d = 0; d < dir; d++) for (let c = 0; c < cols; c++) {
     const f = s.fotogrammi[d * n + c * passo];
-    if (!f || a32bit(f)) continue;
-    const nome = s.versione.startsWith('4.') ? PALETTE_DI[(f.props >> 16) & 255] ?? '01_units.pal' : '01_units.pal';
+    if (!f) continue;
+    const nome = effetto(f) ? EFFETTI : s.versione.startsWith('4.') ? PALETTE_DI[(f.props >> 16) & 255] ?? '01_units.pal' : '01_units.pal';
     const { px } = rgba(s, f, palette(nome), squadra);
     for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
       const o = (y * f.w + x) * 4;
@@ -193,7 +193,7 @@ export function foglio(file: string, giocatore: Giocatore = 'red', passo = 5): I
 }
 
 /** I fotogrammi BGRA senza palette (terreni, decalcomanie, rupi): si leggono con `rgba32`. */
-export const diretto = (f: Fotogramma) => !a32bit(f) && (f.props & 7) === 7;
+export const diretto = (f: Fotogramma) => !effetto(f) && (f.props & 7) === 7;
 
 /**
  * Pixel RGBA di un fotogramma `diretto`. Stessi comandi degli altri, ma ogni pixel è BGRA: pieni con i comandi

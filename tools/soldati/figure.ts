@@ -3,9 +3,11 @@
 // Spazio del soldato: x avanti, y in alto, z alla sua destra. La direzione si applica alla fine.
 import { croce, per, piu, tra, verso, type Materia, type Solido, type V } from './render';
 
-import { CUOIO, FERRO, LAMA, LEGNO, LINO, OTTONE, ORO, PELLE, ROTOLA, STIVALE, TAU, fasce, maglia, morbido, palla, perpendicolare, piede, piegato, rgb, ruotaY, sfera, stoffa, tubo, tunica, type AzioneId, type Stile } from './mattoni';
+import { CUOIO, FERRO, LAMA, LEGNO, LINO, OTTONE, ORO, PELLE, ROTOLA, STIVALE, TAU, corsa, fasce, maglia, morbido, palla, perpendicolare, piede, piegato, rgb, ruotaY, sfera, stoffa, tubo, tunica, type AzioneId, type Stile } from './mattoni';
 import { TORRE, cammello, carro, cavallo, elefante, sposta, type PosaCavallo, type PosaElefante } from './bestie';
 import { stile, type UnitaId } from './popoli';
+
+const SANGUE: Materia = { colore: rgb('#8e1410'), lucido: 0.3 };
 
 // ---- La posa di un uomo -----------------------------------------------------------
 export interface Posa {
@@ -80,8 +82,17 @@ function copricapo(l: Solido[], st: Stile, t: InTesta, tf: V, tu: V, r: V, H: nu
   }
 }
 
+/** Lo scudo rettangolare e curvo dei legionari: una tegola, dipinta fuori e di legno dentro, con l'orlo di metallo. */
+function tegola(c: V, n: V, su: V, la: V, s: NonNullable<Stile['scudo']>): Solido[] {
+  const R = s.curvo!, lim = s.largo / R, taglia = Math.sqrt(1 - lim * lim), asse = piu(c, per(n, 0.03 - R));
+  const guscio = (r: number, segno: number): Solido => ({ forma: 'tronco', c: asse, X: per(n, r), Y: per(su, s.alto), Z: per(la, r), k: 1,
+    m: { ...s.m, trama: (_x, y, z, b) => s.m.trama!(segno, y, z / lim, b) }, taglio: (x, y, z) => x > taglia && (Math.abs(y) < 0.999 || Math.hypot(x, z) > 0.95) });
+  return [guscio(R, 1), guscio(R - 0.022, -1), sfera(piu(c, per(n, 0.035)), per(n, 0.06), per(su, 0.095), per(la, 0.095), s.umbone ?? OTTONE)];
+}
+
 /** Un uomo a piedi o in sella. `perso`: 0 impugna le armi, 1 le ha lasciate cadere. */
-function uomo(p: Posa, st: Stile, inSella: boolean, perso = 0): Solido[] {
+/** `capo`: senza la testa resta il collo mozzo; `sola` è la testa che vola via. */
+function uomo(p: Posa, st: Stile, inSella: boolean, perso = 0, capo: 'si' | 'no' | 'sola' = 'si'): Solido[] {
   const l: Solido[] = [], tun = tunica(st.colore, st.orlo ?? ORO), manica = st.manica ?? stoffa(st.colore), pelle: Materia = { colore: st.pelle ?? PELLE.colore };
   const gambe = st.gambe ?? stoffa(rgb('#8d7a55')), polpacci = st.polpacci ?? fasce, piedi = st.piedi ?? STIVALE;
   // Gli assi del busto.
@@ -111,6 +122,7 @@ function uomo(p: Posa, st: Stile, inSella: boolean, perso = 0): Solido[] {
   l.push(tubo(nel(B, [0, 0.055, 0]), nel(B, [0, 0.105, 0]), 0.17, 0.17, CUOIO, f, 0.8), sfera(nel(B, [0.135, 0.08, 0]), per(f, 0.02), per(u, 0.03), per(r, 0.035), OTTONE));
   l.push(tubo(nel(spalle, [0, -0.02, 0]), nel(spalle, [0.01, 0.09, 0]), 0.075, 0.062, st.barba ? pelle : manica));
   // Testa ed elmo.
+  const primaDellaTesta = l.length;
   const T = nel(spalle, [0.02, 0.185, 0]), tf = verso(piu(f, per(u, -p.testa))), tu = croce(r, tf), H = 0.128;
   const inTesta = (v: V): V => piu(T, piu(piu(per(tf, v[0]), per(tu, v[1])), per(r, v[2])));
   l.push(sfera(T, per(tf, H * 0.95), per(tu, H * 1.12), per(r, H * 0.86), { colore: pelle.colore, trama: (x, y, z, b) => {
@@ -140,6 +152,8 @@ function uomo(p: Posa, st: Stile, inSella: boolean, perso = 0): Solido[] {
     if (st.cresta) l.push(sfera(inTesta([-0.012, 0.075, 0]), per(tf, H * 1.2), per(tu, H * 1.75), per(r, 0.036), { ...st.cresta, trama: (x, y, _z, b) => per(b, Math.floor(Math.atan2(y, x) * 9) & 1 ? 1 : 0.84) }, (_x, y) => y > 0.35));
     if (st.pennacchio) { const q = inTesta([-0.02, 0.17, 0]), z = inTesta([-0.13, 0.27, 0]), w = inTesta([-0.25, 0.17, 0]); l.push(tubo(q, z, 0.025, 0.05, st.pennacchio), palla(z, 0.05, st.pennacchio), tubo(z, w, 0.05, 0.015, st.pennacchio)); }
   }
+  if (capo === 'sola') return [...l.slice(primaDellaTesta), sfera(inTesta([0, -0.13, 0]), per(tf, 0.06), per(tu, 0.045), per(r, 0.06), SANGUE)];
+  if (capo === 'no') { l.length = primaDellaTesta; l.push(sfera(nel(spalle, [0.01, 0.09, 0]), per(f, 0.066), per(u, 0.03), per(r, 0.066), SANGUE)); }
   if (st.collo) l.push(sfera(nel(spalle, [0, 0.01, 0]), per(f, 0.18), per(u, 0.1), per(r, 0.27), st.collo));
   // Mantello, sulla schiena e sulla groppa.
   if (st.mantello) {
@@ -215,7 +229,8 @@ function uomo(p: Posa, st: Stile, inSella: boolean, perso = 0): Solido[] {
     const n = perso > 0.5 ? ([0.1, 1, 0] as V) : verso(piu(piu(per(f, p.scudo[0]), per(u, p.scudo[1])), per(r, p.scudo[2])));
     const su = perpendicolare(verso(n), perso > 0.5 ? [1, 0, 0] : [0, 1, 0]), la = croce(verso(n), su);
     const c = cade(piu(ms, per(verso(n), 0.07)), [0.35, 0.05, -0.62]);
-    l.push(sfera(c, per(verso(n), 0.055), per(su, st.scudo.alto), per(la, st.scudo.largo), st.scudo.m, st.scudo.taglio), sfera(piu(c, per(verso(n), 0.05)), per(verso(n), 0.055), per(su, 0.085), per(la, 0.085), st.scudo.umbone ?? OTTONE));
+    if (st.scudo.curvo) l.push(...tegola(perso > 0.5 ? piu(c, [0, 0.1, 0]) : c, verso(n), su, la, st.scudo));
+    else l.push(sfera(c, per(verso(n), 0.055), per(su, st.scudo.alto), per(la, st.scudo.largo), st.scudo.m, st.scudo.taglio), sfera(piu(c, per(verso(n), 0.05)), per(verso(n), 0.055), per(su, 0.085), per(la, 0.085), st.scudo.umbone ?? OTTONE));
   } else if (st.arma === 'spatha') l.push(tubo(nel(B, [0.02, 0.05, -0.2]), nel(B, [-0.35, -0.42, -0.24]), 0.028, 0.024, CUOIO));
   return l;
 }
@@ -278,6 +293,25 @@ function posa(id: UnitaId, st: Stile, az: AzioneId, t: number): Posa {
     const d = piede(t, 0.36, 0.11, 0.1), s = piede(t + 0.5, 0.36, 0.11, -0.1), sw = Math.cos(t * TAU);
     return { ...g, bacino: [0.02, 0.865 + 0.022 * Math.cos(t * TAU * 2 + Math.PI), 0.012 * Math.sin(t * TAU)], china: 0.11, gira: -0.12 * sw, piedeD: d.p, piedeS: s.p, puntaD: d.punta, puntaS: s.punta,
       manoD: piu(g.manoD, [-0.09 * sw, 0.02 * Math.abs(sw), 0]), manoS: piu(g.manoS, [0.035 * sw, 0, 0]), arma: piu(g.arma, [0, 0.07 * sw, 0]) };
+  }
+  if (az === 'corsa') {
+    // All'assalto: busto in avanti, falcate lunghe con un tempo in volo, l'arma alta sopra la testa.
+    const d = corsa(t, 0.42, 0.34, 0.09), s = corsa(t + 0.5, 0.42, 0.34, -0.09), sw = Math.cos(t * TAU - 0.4), volo = Math.cos((t - 0.42) * TAU * 2);
+    return { ...g, bacino: [0.05, 0.87 + 0.05 * volo, 0], china: 0.42, gira: 0.22 - 0.2 * sw, testa: -0.28, piedeD: piu(d.p, [-0.04, Math.max(0, 0.05 * volo), 0]), piedeS: piu(s.p, [-0.04, Math.max(0, 0.05 * volo), 0]), puntaD: d.punta, puntaS: s.punta,
+      manoD: [-0.02 - 0.07 * sw, 0.33 + 0.05 * volo, 0.14], arma: [-0.25 - 0.18 * sw, 0.95, 0.12], manoS: [0.3 + 0.1 * sw, -0.16, -0.1], scudo: [0.8, 0.1, -0.6] };
+  }
+  if (az === 'batte') {
+    // Prima della battaglia: l'arma batte sullo scudo, un colpo per giro. Chi non ha scudo la scuote in alto.
+    const largo: Partial<Posa> = { piedeS: [0.2, 0, -0.17], piedeD: [-0.16, 0, 0.17], bacino: [0, 0.87, 0], manoS: [0.36, -0.14, 0.02], scudo: [0.95, 0.1, -0.2] };
+    const carica: Partial<Posa> = st.scudo ? { ...largo, china: -0.06, gira: 0.3, testa: -0.12, manoD: [0.12, 0.12, 0.24], arma: [0.1, 0.9, 0.45] } : { ...largo, china: -0.08, testa: -0.2, manoD: [0.05, 0.4, 0.12], arma: [-0.3, 0.95, 0.1] };
+    const colpo: Partial<Posa> = st.scudo ? { ...largo, bacino: [0.03, 0.83, 0], china: 0.14, gira: -0.1, manoS: [0.33, -0.12, 0.04], manoD: [0.46, -0.1, -0.02], arma: [0.12, 0.42, -0.9] } : { ...largo, bacino: [0.02, 0.84, 0], china: 0.1, testa: -0.1, manoD: [0.2, 0.24, 0.1], arma: [0.35, 0.95, 0.1] };
+    return chiavi(t, [[0, carica], [0.12, carica], [0.42, colpo], [0.54, colpo], [1, carica]], g);
+  }
+  if (az === 'esulta') {
+    // Vittoria: nel primo terzo alza l'arma al cielo, poi la scuote; l'ultimo fotogramma si lega a quello a un terzo.
+    const su = morbido(0, 1 / 3, t), w = t < 1 / 3 ? 0 : 0.5 - 0.5 * Math.cos((t - 1 / 3) * 1.5 * TAU * 2), lancia = st.arma === 'lancia';
+    return mescola(g, { ...g, bacino: [0, 0.9 - 0.03 * w, 0], piedeD: [-0.13, 0, 0.17], piedeS: [0.15, 0, -0.17], china: -0.08 + 0.03 * w, gira: 0.15, testa: -0.22 + 0.06 * w,
+      manoD: [0.06, (lancia ? 0.5 : 0.56) - 0.13 * w, 0.17], arma: lancia ? [0.12, 1, 0.1] : [0.08 + 0.1 * w, 1, 0.14], manoS: [0.24, -0.26, -0.16], scudo: [0.8, 0.05, -0.6] } as Posa, su);
   }
   const affondo: Partial<Posa> = { bacino: [0.14, 0.8, 0], piedeS: [0.4, 0, -0.13], piedeD: [-0.26, 0, 0.14], puntaD: 0.7 };
   if (st.arma === 'clava' || st.arma === 'ascia') return chiavi(t, [
@@ -396,15 +430,20 @@ export function figura(id: UnitaId, chi: string, az: AzioneId, t: number, dir: n
       const aTerra = armi.map((o) => ({ ...o, c: piu(o.c, [0.35 * perso, 0, (st.monta === 'cammello' ? 1.2 : 0.75) * vicino * perso]) }));
       l = [...bestia, ...aTerra, ...ROTOLA(uo, [0, 0.95, 0], 'z', 1.5 * vola, [0.3 * vola, 0.47 + alto * (1 - vola) - 0.3 * cede * (1 - vola) - 1.27 * vola + 0.3 * Math.sin(Math.PI * vola), (st.monta === 'cammello' ? 1.35 : 0.72) * vola * vicino])];
     } else l = [...bestiaDi(p, st), ...uomo(posa(id, st, az, t), st, true)];
-  } else if (az === 'death') {
+  } else if (az === 'testa') {
+    // Gira su sé stessa attorno al suo centro, che sta nell'origine.
+    const l0 = uomo({ ...FERMO, bacino: [0, 0, 0], china: 0 }, st, false, 0, 'sola'), c = l0[0].c;
+    l = ROTOLA(l0.map((o) => ({ ...o, c: piu(o.c, per(c, -1)) })), [0, 0, 0], 'z', TAU * t, [0, 0, 0]);
+  } else if (az === 'death' || az === 'decapitato') {
+    const capo = az === 'death' ? 'si' : 'no';
     // Colpito: barcolla, le ginocchia cedono, cade di schiena e lascia le armi.
     const g = posa(id, st, 'death', 0), colpo = morbido(0, 0.16, t), cede = morbido(0.12, 0.5, t), giu = morbido(0.28, 0.74, t), perso = morbido(0.3, 0.7, t);
     const rimbalzo = 0.05 * Math.sin(Math.PI * morbido(0.72, 0.92, t));
     const p: Posa = { ...g, china: g.china - 0.28 * colpo + 0.25 * cede, gira: 0.35 * colpo, testa: 0.4 * colpo * (1 - giu) - 0.2 * giu, bacino: [-0.05 * colpo, 0.9 - 0.2 * cede * (1 - giu), 0],
       piedeD: tra(g.piedeD, [0.08, 0.02, 0.2], giu), piedeS: tra(g.piedeS, [0.3, 0.12, -0.13], giu), manoD: tra(tra(g.manoD, [0.16, 0.1, 0.32], colpo), [-0.02, 0.12, 0.46], giu), manoS: tra(tra(g.manoS, [0.2, -0.05, -0.3], colpo), [0.03, -0.18, -0.46], giu) };
-    const corpo = uomo(p, { ...st, scudo: undefined, arma: 'nessuna' }, false);
+    const corpo = uomo(p, { ...st, scudo: undefined, arma: 'nessuna' }, false, 0, capo);
     // Le armi cadono per conto loro: si prendono da un uomo ancora in piedi, e scivolano a terra.
-    const armato = uomo(p, st, false, perso), armi = armato.slice(corpo.length);
+    const armato = uomo(p, st, false, perso, capo), armi = armato.slice(corpo.length);
     l = [...ROTOLA(corpo, [-0.05, 0.08, 0], 'z', 1.5 * giu, [0.32 * giu, 0.06 * giu + rimbalzo, 0]), ...armi];
   } else l = uomo(posa(id, st, az, t), st, false);
   const a = (dir * Math.PI) / 8, c = Math.cos(a), s = Math.sin(a), g = (v: V): V => [v[0] * c - v[2] * s, v[1], v[0] * s + v[2] * c];

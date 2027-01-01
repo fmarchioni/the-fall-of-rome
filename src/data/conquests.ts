@@ -8,7 +8,7 @@ export interface Conquest {
   difficulty: number;
   /** How long it could have lasted, from the document. */
   lasts: string;
-  /** What is left to it after 450, for the end of the game. West: no longer than the empire itself. */
+  /** What is left to it after the last turn, for the end of the game. West: no longer than the empire itself. */
   fate: string;
   west?: boolean;
   /** The rest is there only for the lands of difficulty 1-3. */
@@ -32,7 +32,7 @@ export interface Conquest {
 export const CONQUESTS: Record<string, Conquest> = {
   BOSPORUS: { difficulty: 1, lasts: '800-1.055 anni', fate: 'fino al 1453, con Costantinopoli',
     land: { garrison: 7, refuge: ['SARMATIA'], peoples: ['OSTRAGOTHI', 'HUNNI'], covers: ['THRACIA', 'PONTUS', 'ASIA'], engaged: 0.06, revenge: { people: 'OSTRAGOTHI', force: 4, chance: 0.15 } } },
-  HELVETIA: { difficulty: 2, lasts: '45-75 anni', fate: 'fino al 476, come il vicino Norico', west: true,
+  HELVETIA: { difficulty: 2, lasts: '45-75 anni', fate: 'finché regge l’Italia, come il vicino Norico', west: true,
     land: { garrison: 11, refuge: ['GERMANIA', 'MORAVIA'], peoples: ['ALLEMANI', 'BURGUNDII', 'VANDALI'], covers: ['GALLIA', 'ILLYRIA'], engaged: 0.032, revenge: { people: 'ALLEMANI', force: 7, chance: 0.15 } } },
   ARMENIA: { difficulty: 3, lasts: '240-670 anni', fate: 'fino agli Arabi (650), sui monti fino al 1071',
     land: { garrison: 5, refuge: ['PERSIA'], peoples: ['PERSII', 'ARMENII'], covers: ['ORIENTIS', 'PONTUS'], engaged: 1, revenge: { people: 'PERSII', force: 1, chance: 0.15 } } },

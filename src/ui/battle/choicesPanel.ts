@@ -11,12 +11,13 @@ import { adviseRetreat, bribesFor, fieldRatio, retreatsFrom, treatyPrice, type T
 import type { BattleResult, ForcesSnapshot, GameEvent } from '../../core/events';
 import { maxSally, sallyForces } from '../../core/intercept';
 import { fieldForces } from '../../core/pacts';
-import { besieging, type GameState, type Movers } from '../../core/state';
+import { besieging, shownYear, type GameState, type Movers } from '../../core/state';
 import { TRIBES, type FoeId } from '../../data/foes';
-import { GENERALS } from '../../data/generals';
+import { generalOf } from '../../data/generals';
 import { PROVINCES } from '../../data/provinces';
+import { tidings } from '../episodes';
 import { PEDINE } from '../pedine';
-import { UNIT_LABEL, empireName, fmt, provinceName, translate, tribeName } from '../text';
+import { ITALY_WARNING, UNIT_LABEL, empireName, fmt, provinceName, translate, tribeName } from '../text';
 import { bribeText, foeFromKey, money, talksHtml, treatyFrom } from '../treaties';
 import { emblemHtml, forcesTables } from './battleScreen';
 
@@ -29,7 +30,8 @@ export interface CommandCallbacks {
   leader?: number;
   /** The game as it is now: it changes at every treaty. */
   state(): GameState;
-  outcome(after: ForcesSnapshot, result: BattleResult): void;
+  /** `gate`: the gate of the city was broken. Returns the coins its repairs will take from the next income, 0 when there are none. */
+  outcome(after: ForcesSnapshot, result: BattleResult, gate: boolean): number;
   /** The outcome of a battle in the open, with the troops sent out. */
   /** Returns whether the winners go on against the fort, after a defeat. */
   intercepted(sent: Movers, after: ForcesSnapshot, result: BattleResult): Pursuit | undefined;
@@ -86,6 +88,8 @@ export interface ChoiceActions {
 
 /** The people's name in the battle data (src/battaglia/dati.ts). */
 export const factionOf = (f: FoeId): string => (f.kind === 'tribe' ? TRIBES[f.tribe].toLowerCase() : f.empire);
+/** Colour of the chance: green from "Alta" up, red from "Bassa" down (livelloVittoria). The word is always there too. */
+const tone = (chance: number): string => (chance >= 65 ? 'chance-good' : chance < 35 ? 'chance-bad' : '');
 /** The commonest foot soldier of a people, for its portrait. */
 const soldierOf = (id: string): TipoId => {
   const all = Object.entries(fazione(id).truppe) as [TipoId, number][], foot = all.filter(([t]) => tipo(t).classe === 'fanti');
@@ -113,17 +117,30 @@ export function lossesTable(before: ForcesSnapshot, after: ForcesSnapshot, title
 }
 
 
+const count = (n: number, one: string, many: string) => `${fmt(n)} ${n === 1 ? one : many}`;
+/** Campaign forces in a few words: legions for Rome, tribes or armies for the others. The battle turns both into units (campagna.ts). */
+export const romansText = (f: Movers & { stat: number }): string => [f.mob + f.stat && count(f.mob + f.stat, 'legione', 'legioni'), f.cav && `${f.cav} di cavalleria`, f.aux && `${f.aux} di ausiliari`].filter(Boolean).join(', ') || 'nessuna legione';
+export const foesText = (f: ForcesSnapshot): string => {
+  const tribes = f.tribes.reduce((a, n) => a + n, 0), armies = f.armenii + f.persii;
+  return [tribes && count(tribes, 'tribù', 'tribù'), armies && count(armies, 'esercito', 'eserciti')].filter(Boolean).join(', ');
+};
+
 /** Fills `side` with the choices as things stand now. Call it again after a treaty, if the battle goes on. */
 export function showChoices(side: HTMLElement, at: BattleSite, cb: CommandCallbacks, act: ChoiceActions): void {
   const s = cb.state();
   const { sally } = act, { before, prep, chance, exits } = muster(s, at, cb.strength, sally?.sent);
-  const general = GENERALS[cb.leader ?? at.province];
+  const general = generalOf(cb.leader ?? at.province, at.year);
   const romans = Object.values(prep.romani).reduce((a, n) => a + n, 0);
+  const news = tidings(s, at.province);
   side.innerHTML = `
-    <div class="testa"><div><h2>${provinceName(at.province)}<small>${at.year} d.C. · ${{ fortino: 'assedio alle mura', conquista: 'assalto al fortino', campo: 'campo aperto' }[prep.scenario]}${general ? ` · ${general}` : ''}</small></h2>
-      <p>Nemici <strong data-n="foes">${prep.nemici}</strong> – tuoi soldati <strong data-n="romans">${romans}</strong><br>Probabilità di vittoria coi legati: <strong data-n="chance">${livelloVittoria(chance)}</strong>${cb.strength > 1 ? `<br>${general}: <strong>+${Math.round((cb.strength - 1) * 100)}% di forza</strong>` : ''}</p></div></div>
+    <div class="testa"><div><h2>${provinceName(at.province)}<small>${shownYear(at.year)} d.C. · ${{ fortino: 'assedio alle mura', conquista: 'assalto al fortino', campo: 'campo aperto' }[prep.scenario]}${general ? ` · ${general}` : ''}</small></h2>
+      <table class="confronto"><tr><td></td><th>Nemici</th><th>Romani</th></tr>
+        <tr><th>${sally ? 'Si affrontano' : 'Nella provincia'}</th><td>${foesText(before)}</td><td data-n="legions">${romansText(before)}</td></tr>
+        <tr><th>In battaglia</th><td><strong data-n="foes">${prep.nemici}</strong> unità</td><td><strong data-n="romans">${romans}</strong> unità</td></tr></table>
+      <p>${prep.scenario === 'fortino' ? 'Probabilità di resistere' : 'Probabilità di vittoria coi legati'}: <strong data-n="chance" class="${tone(chance)}">${livelloVittoria(chance)}</strong>${cb.strength > 1 ? `<br>${general}: <strong>+${Math.round((cb.strength - 1) * 100)}% di forza</strong>` : ''}</p></div></div>
     ${before.persii > 0 ? '<p class="warn">⚠ I Persiani hanno catafratti ed elefanti.</p>' : ''}
-    ${sally ? sallyHtml(s, at.province, sally.sent) : ''}
+    ${news.coming.length + news.stories.length || news.whatIf ? `<div class="storia">${news.coming.map((t) => `<p><strong>${t}</strong></p>`).join('')}${news.stories.map((t, i) => `<p class="nella-storia">${i ? '' : '<b>Nella storia</b> '}${t}</p>`).join('')}${news.whatIf ? `<p class="nella-storia"><b>E se…</b> ${news.whatIf}</p>` : ''}</div>` : ''}
+    ${sally ? sallyHtml(s, at.province, sally.sent, news.question) : ''}
     <button type="button" class="primary" data-do="fight">${sally ? 'Intercettateli' : 'Combattere'}</button>
     ${sally ? '<button type="button" data-do="stay">No, aspettateli nel forte</button>' : ''}
     ${talksHtml(s, at.province)}
@@ -176,9 +193,9 @@ export function showChoices(side: HTMLElement, at: BattleSite, cb: CommandCallba
 
 const SENT = [['mob', 'mobili'], ['cav', 'cavalleria'], ['aux', 'ausiliari']] as const;
 /** The question, and how many troops go out: a row for each kind there is. */
-function sallyHtml(s: GameState, province: number, sent: Movers): string {
+function sallyHtml(s: GameState, province: number, sent: Movers, question: string): string {
   const p = s.provinces[province];
-  return `<div class="sortita"><p class="notizia"><strong>Vuoi intercettarli in campo aperto?</strong><br>Senza le mura siete più deboli, ma se perdete la provincia resta romana.</p>
+  return `<div class="sortita"><p class="notizia"><strong>${question}</strong><br>Senza le mura siete più deboli, ma se perdete la provincia resta romana.</p>
     ${SENT.filter(([k]) => p[k] > 0).map(([k, icon]) => `<div class="invio"><img class="piece-icon" src="${PEDINE[icon].src}" alt=""><span>${UNIT_LABEL[k].replace(/^./, (c) => c.toUpperCase())}</span>
       <div class="move-count"><button type="button" data-send="${k}" data-by="-1" aria-label="${UNIT_LABEL[k]}: una di meno">−</button><output>${sent[k]}</output><button type="button" data-send="${k}" data-by="1" aria-label="${UNIT_LABEL[k]}: una di più">+</button></div></div>`).join('')}
     <p class="note" data-n="home"></p></div>`;
@@ -189,7 +206,9 @@ function refreshSally(side: HTMLElement, s: GameState, at: BattleSite, cb: Comma
   const put = (n: string, text: string) => { side.querySelector(`[data-n="${n}"]`)!.textContent = text; };
   put('foes', String(prep.nemici));
   put('romans', String(Object.values(prep.romani).reduce((a, n) => a + n, 0)));
+  put('legions', romansText({ ...sent, stat: 0 }));
   put('chance', any ? livelloVittoria(chance) : '–');
+  side.querySelector('[data-n="chance"]')!.className = any ? tone(chance) : '';
   side.querySelectorAll<HTMLButtonElement>('[data-send]').forEach((b) => {
     const k = b.dataset.send as keyof Movers;
     b.disabled = b.dataset.by === '1' ? sent[k] >= most[k] : sent[k] <= 0;
@@ -199,6 +218,8 @@ function refreshSally(side: HTMLElement, s: GameState, at: BattleSite, cb: Comma
   put('home', `Restano nel forte: ${home}.${most.mob < p.mob ? ' Una legione deve restare di guardia.' : ''}`);
   side.querySelector<HTMLButtonElement>('[data-do="fight"]')!.disabled = !any;
 }
+/** The gate was broken and the city is still Roman: what it will cost. */
+export const repairsNote = (cost: number): HTMLElement[] => (cost ? [el('p', { className: 'warn', textContent: `Portone sfondato: le riparazioni tolgono ${money(cost)} dalla prossima entrata.` })] : []);
 /** What a battle in the open has changed, in words. */
 export const sallyText = (result: BattleResult, pursuit?: Pursuit): string => (result === 'won' ? 'I nemici superstiti lasciano la provincia, che resta libera: anche al prossimo turno potrai intercettare chi arriva.'
   : `${pursuit ? `Dopo la vittoria i nemici hanno ancora il ${Math.round(pursuit.left * 100)}% delle forze: ${pursuit.attack ? 'attaccano subito il forte! ' : 'per questo turno si fermano. '}` : ''}La provincia resta romana, ma i nemici sono entrati e la contendono: finché non li annienti puoi solo difenderti.`);
@@ -219,7 +240,8 @@ function askAbandon(side: HTMLElement, at: BattleSite, cb: CommandCallbacks, act
   side.replaceChildren(el('h2', { textContent: `Abbandonare ${name}?` }),
     el('p', { textContent: saved ? `Si salvano, a fine combattimenti: ${saved}.` : 'Non c’è niente da portare via.' }),
     p.stat ? el('p', { className: 'warn', textContent: `⚠ Si sciolgono le legioni statiche: ${p.stat}.` }) : '',
-    el('p', { textContent: 'La provincia non sarà più romana.' }), el('label', {}, 'Dove: ', where), error, stay, go);
+    el('p', { textContent: 'La provincia non sarà più romana.' }),
+    s.history && PROVINCES[at.province].name === 'ITALIA' ? el('p', { className: 'warn', textContent: `⚠ ${ITALY_WARNING}` }) : '', el('label', {}, 'Dove: ', where), error, stay, go);
   stay.focus();
 }
 export const abandonedText = (to: number, saved: string): string => (saved ? `In marcia verso ${provinceName(to)}: ${saved}.` : 'Le guarnigioni si sciolgono.');

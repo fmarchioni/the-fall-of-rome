@@ -6,6 +6,7 @@
 import type { BattleReport, ForcesSnapshot } from '../../core/events';
 import { TRIBES, type FoeId } from '../../data/foes';
 import { provinceSilhouette } from '../mapView';
+import { shownYear } from '../../core/state';
 import { UNIT_LABEL, empireName, fmt, foeLabel, provinceName, tribeName } from '../text';
 import { playClassic } from './classicBattle';
 import { playModern } from './modernBattle';
@@ -68,7 +69,7 @@ export const emblemHtml = (province: number, roman: boolean): string => `<div cl
 export function battleHead(province: number, year: number, roman: boolean): string {
   return `<header class="bs-head">
           ${emblemHtml(province, roman)}
-          <div><h2 id="bs-title">Combattimento — ${provinceName(province)}</h2><p class="note">${year} d.C.</p></div>
+          <div><h2 id="bs-title">Combattimento — ${provinceName(province)}</h2><p class="note">${shownYear(year)} d.C.</p></div>
           <button type="button" class="bs-new" data-action="new-game">Nuova partita</button>
         </header>`;
 }

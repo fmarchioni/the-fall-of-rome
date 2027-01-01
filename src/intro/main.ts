@@ -3,6 +3,7 @@
 // intro.html?ritmo=3 la fa scorrere tre volte più in fretta, per provarla; ?strisce=orizzontali gira quelle del caricamento.
 import { MAPPA } from '../ui/mappa';
 import { creaC64 } from './c64';
+import { dissolvi } from './uscita';
 
 /** Durate in millisecondi. */
 const TASTO = 130, STRISCE = 3500, GIOCO = 4500, PIXEL = 5500, TITOLO = 6000, PARAGRAFO = 7500, STACCO = 1100, USCITA = 2500; // USCITA è anche in intro.css
@@ -46,17 +47,7 @@ function esci(meta: string): void {
   if (uscita) return;
   uscita = true;
   invito.hidden = true;
-  intro.classList.add('uscita');
-  const inizio = performance.now(), volume = musica.volume;
-  const cala = setInterval(() => {
-    const t = Math.min(1, (performance.now() - inizio) / USCITA);
-    musica.volume = volume * (1 - t);
-    if (t < 1) return;
-    clearInterval(cala);
-    musica.pause();
-    try { sessionStorage.setItem('da-intro', '1'); } catch { /* senza, il gioco compare subito */ }
-    location.href = meta;
-  }, 40);
+  dissolvi(intro, musica, meta, USCITA);
 }
 for (const a of Array.from(intro.querySelectorAll<HTMLAnchorElement>('.entra, .salta'))) a.addEventListener('click', (e) => {
   if (e.ctrlKey || e.metaKey || e.shiftKey) return; // in un'altra scheda

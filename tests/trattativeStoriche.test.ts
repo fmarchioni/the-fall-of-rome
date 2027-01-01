@@ -22,7 +22,7 @@ describe('talks by province', () => {
     expect(offers('THRACIA', 'HUNNI', 420)).toEqual(['annual']);
     expect(offers('ASIA', 'OSTRAGOTHI')).toEqual([]);
     expect(bribesFor(scene('ASIA', { OSTRAGOTHI: 16 }), P.ASIA, foe('OSTRAGOTHI'))).toEqual([]);
-    for (const t of TALKS) if (['ITALIA', 'PONTUS', 'ASIA', 'THRACIA', 'MACEDONIA', 'DACIA', 'ORIENTIS', 'AEGYPTUS'].includes(t.at)) expect((t.terms ?? []).map((x) => x.kind), t.at).not.toContain('foedus');
+    for (const t of TALKS) if (!(t.at === 'ITALIA' && t.people === 'OSTRAGOTHI') && ['ITALIA', 'PONTUS', 'ASIA', 'THRACIA', 'MACEDONIA', 'DACIA', 'ORIENTIS', 'AEGYPTUS'].includes(t.at)) expect((t.terms ?? []).map((x) => x.kind), t.at).not.toContain('foedus');
   });
 
   it('they change with the years: no Huns for hire under Attila, no more gold in 450', () => {

@@ -1,9 +1,9 @@
 // Final evaluation (FALROME L410–L570).
 
-import { HALF_LOST, REAL_FALL, YEARS_GAINED, YEARS_LOST } from '../data/history';
+import { EAST_AFTER, HALF_LOST, LANDS_AFTER, REAL_FALL, WEST_AFTER, YEARS_GAINED, YEARS_LOST } from '../data/history';
 import { PROVINCES } from '../data/provinces';
 import { onlyFederates } from './pacts';
-import { LAST_YEAR, hostilePresence, isRoman, type Fall, type GameResult, type GameState, type Outcome } from './state';
+import { LAST_YEAR, hostilePresence, isRoman, italyLost, shownYear, type Fall, type GameResult, type GameState, type Outcome } from './state';
 
 /**
  * Fully Roman provinces score their income, disputed ones (Roman with tribes or
@@ -25,7 +25,7 @@ export function evaluateGame(s: GameState): GameResult {
       score += PROVINCES[i].income * (onlyFederates(s, i) ? 0.75 : 0.5);
     }
   });
-  const fall = estimateFall(s, fullyRoman, disputed);
+  const fall = (s.history ? fallOfWest : estimateFall)(s, fullyRoman, disputed);
   return { score, outcome: s.history ? outcomeOfFall(fall.year) : outcomeFor(score), fullyRoman, disputed, fall };
 }
 
@@ -51,6 +51,28 @@ export function estimateFall(s: GameState, fullyRoman: readonly number[], disput
   factors.sort((a, b) => b.years - a.years);
   const year = Math.max(LAST_YEAR, REAL_FALL + factors.reduce((n, f) => n + f.years, 0));
   return { year, remaining: year - LAST_YEAR, delta: year - REAL_FALL, factors };
+}
+
+/** RULE R-36. The West falls with Italy; if Italy still stands in 476, what is left says how much longer it lasts. */
+export function fallOfWest(s: GameState, fullyRoman: readonly number[], disputed: readonly number[]): Fall {
+  const now = shownYear(s.year);
+  if (italyLost(s)) return { year: now, remaining: 0, delta: now - REAL_FALL, factors: [] };
+  // A third of Italy to its own soldiers: the emperor keeps his title, and little else.
+  if (s.pacts?.some((x) => x.kind === 'foedus' && x.until >= s.year && PROVINCES[x.province].name === 'ITALIA')) {
+    const years = WEST_AFTER.ITALIA[1];
+    return { year: now + years, remaining: years, delta: now + years - REAL_FALL, factors: [{ province: PROVINCES.findIndex((p) => p.name === 'ITALIA'), years }] };
+  }
+  const factors: Fall['factors'] = [];
+  PROVINCES.forEach(({ name }, province) => {
+    const full = fullyRoman.includes(province), contested = disputed.includes(province);
+    const years = name in WEST_AFTER ? (full ? WEST_AFTER[name][0] : contested ? WEST_AFTER[name][1] : 0)
+      : name in EAST_AFTER ? (full ? 0 : contested ? -Math.floor(EAST_AFTER[name] / 2) : -EAST_AFTER[name])
+        : full ? LANDS_AFTER[name] ?? 0 : 0;
+    if (years) factors.push({ province, years });
+  });
+  factors.sort((a, b) => b.years - a.years);
+  const year = Math.max(now + 1, now + factors.reduce((n, f) => n + f.years, 0));
+  return { year, remaining: year - now, delta: year - REAL_FALL, factors };
 }
 
 /** Historical games are judged by that year: within ten years of 476 is the historic result. */

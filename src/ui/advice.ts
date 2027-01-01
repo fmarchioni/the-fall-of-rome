@@ -49,7 +49,7 @@ function shortNextTurn({ state, ev }: Stop, legions = ev.afterLegion.mob): numbe
 export function incomeAdvice(s: GameState, plan: IncomePlan, kind: IncomeAdvice, mine: ReadonlySet<number>): Advice<IncomePlan> | null {
   if (kind === 'half') {
     const half = halfMobile(s, plan);
-    return half.legions ? { text: 'Ave Cesare. Volete convertire in automatico metà delle unità statiche in mobili?', plan: half.plan } : null;
+    return half.legions ? { text: 'Ave Cesare. Volete convertire in automatico metà delle legioni statiche in mobili?', plan: half.plan } : null;
   }
   const { stops } = playIncome(s, plan);
   const orders = { ...plan.orders };

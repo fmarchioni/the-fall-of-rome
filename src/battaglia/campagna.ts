@@ -62,6 +62,9 @@ export function pesoSortita(schiere: Preparazione['schiere'] = []): number {
   return tutti ? pari / tutti : 1;
 }
 
+/** Il portone della città romana è stato sfondato: la prossima entrata paga le riparazioni (R-35). */
+export const portoneSfondato = (b: Battaglia): boolean => b.scenario === 'fortino' && b.porta.hp <= 0;
+
 /** Le forze che restano nella provincia. Chi va in rotta la abbandona: per i nemici, tutti. */
 export function esitoCampagna(b: Battaglia, prima: ForcesSnapshot): { dopo: ForcesSnapshot; esito: BattleResult } {
   const esito: BattleResult = b.esito === 'vittoria' ? 'won' : b.esito === 'sconfitta' ? 'lost' : 'draw';

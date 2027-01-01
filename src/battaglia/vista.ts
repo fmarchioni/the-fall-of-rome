@@ -4,7 +4,7 @@
 
 import { PASSO, type Battaglia, type Omino } from './sim';
 
-export type Posa = 'fermo' | 'cammina' | 'colpisce' | 'morto';
+export type Posa = 'fermo' | 'cammina' | 'corre' | 'colpisce' | 'morto';
 export interface Visto {
   x: number;
   y: number;
@@ -25,6 +25,8 @@ export interface Visto {
 const PRESA = 16;
 const PARTE = 15;
 const SI_FERMA = 6;
+/** Sotto questa velocità chi si lancia è preso nella calca, e torna al passo. */
+const CORRE = 50, RALLENTA = 32;
 
 export class Vista {
   /** `d`: come una direzione del piano appare sullo schermo (vedute.ts). */
@@ -71,9 +73,9 @@ export class Vista {
       if (o.azione === 'colpisce') v.posa = 'colpisce';
       else {
         // Cammina chi si sposta davvero: chi è bloccato nella calca sta fermo, senza marciare sul posto.
-        const camminava = v.posa === 'cammina';
-        v.posa = v.velocita > (camminava ? SI_FERMA : PARTE) ? 'cammina' : 'fermo';
-        if (v.posa === 'cammina') v.strada += fatta;
+        const correva = v.posa === 'corre', andava = correva || v.posa === 'cammina';
+        v.posa = v.velocita <= (andava ? SI_FERMA : PARTE) ? 'fermo' : o.corre && v.velocita > (correva ? RALLENTA : CORRE) ? 'corre' : 'cammina';
+        if (v.posa !== 'fermo') v.strada += fatta;
       }
       v.dx += (Math.cos(o.dir) - v.dx) * lenta;
       v.dy += (Math.sin(o.dir) - v.dy) * lenta;

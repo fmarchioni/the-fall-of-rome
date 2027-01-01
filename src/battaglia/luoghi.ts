@@ -21,6 +21,9 @@ export const SUOLI = {
 } as const satisfies Record<string, { file: string; ripiego: 'prato' | 'steppa' | 'sabbia' }>;
 export type Suolo = keyof typeof SUOLI;
 
+/** Le terre d'Occidente: qui i fanti romani portano lo scudo rettangolare, altrove quello tondo. Le stesse di src/core/scenario.ts e src/data/conquests.ts. */
+export const OCCIDENTE: ReadonlySet<string> = new Set(['ITALIA', 'GALLIA', 'BRITANNIA', 'HISPANIA', 'ILLYRIA', 'AFRICA', 'HELVETIA', 'CALEDONIA', 'FRISIA', 'HIBERNIA', 'MORAVIA', 'PHAZANIA', 'GERMANIA']);
+
 /** Sprite fermi: file SLP e fotogrammi (le varianti di una pianta stanno sullo stesso foglio). */
 export const DECORI = {
   quercia: ['n_all_treeOak', [0, 4, 8]],

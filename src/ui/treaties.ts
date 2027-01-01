@@ -29,8 +29,8 @@ function effect(s: GameState, L: number, k: TreatyKind, foe: FoeId): string {
     case 'tribute': return 'pace qui per questo turno e il prossimo';
     case 'annual': return isPersian(foe) ? 'pace ovunque finché paghi, stessa somma ogni turno' : 'pace qui finché paghi; +50% a ogni turno';
     case 'foedus': {
-      const terms = termsFor(s, L, foe, k), risk = revoltRisk(s, { province: L, foe, kind: 'foedus', until: 0, price: 0, size: n, risk: terms?.risk });
-      return `${terms?.share === 2 ? 'metà' : '1/3'} dell’entrata a ogni turno${n >= 20 ? `; ausiliari gratis: ${Math.min(3, Math.floor(n / 20))}` : ''}; rivolta ${risk}% a turno`;
+      const terms = termsFor(s, L, foe, k), risk = revoltRisk(s, { province: L, foe, kind: 'foedus', until: 0, price: 0, size: n, risk: terms?.risk, guard: terms?.guard });
+      return `${terms?.share === 2 ? 'metà' : '1/3'} dell’entrata a ogni turno${n >= 20 ? `; ausiliari gratis: ${Math.min(3, Math.floor(n / 20))}` : ''}; rivolta ${risk}% a turno${terms?.guard ? `, che cresce con meno di ${terms.guard} legioni` : ''}`;
     }
     case 'marriage': return 'pace ovunque per 3 turni, una volta sola';
     case 'pass': { const to = passTo(s, L, foe); return to < 0 ? 'tutte le tribù vanno nella provincia scelta' : `se ne vanno tutti in ${provinceName(to)}`; }
@@ -101,7 +101,7 @@ export function talksHtml(s: GameState, L: number): string {
         : k === 'hire' ? `<select aria-label="Contro chi">${hireTargets(s, L, foe).map((t, i) => `<option value="${i}">contro ${foeLabel(t.against)}, ${provinceName(t.to)}</option>`).join('')}</select>` : '';
       return `<div class="talk"><button type="button" data-treaty="${k}" data-foe="${foeKey(foe)}"><strong>${labelOf(s, L, k, foe)}</strong> · ${price(k) ? money(price(k)) : 'niente ora'}<small>${effect(s, L, k, foe)}</small>${left(purse, price(k))}</button>${where}</div>`;
     });
-    return `<section class="talks"><h3><canvas width="100" height="84" data-face="${foeKey(foe)}"></canvas><span>${foeLabel(foe)}<small>${fmt(foeCount(p, foe))} unità</small></span></h3>${rows.join('')}${bribes}${note}</section>`;
+    return `<section class="talks"><h3><canvas width="100" height="84" data-face="${foeKey(foe)}"></canvas><span>${foeLabel(foe)}<small>${fmt(foeCount(p, foe))} ${foe.kind === 'tribe' ? 'tribù' : foeCount(p, foe) === 1 ? 'esercito' : 'eserciti'}</small></span></h3>${rows.join('')}${bribes}${note}</section>`;
   }).join('');
 }
 

@@ -2,12 +2,13 @@
 //   npm run aoe:atlanti  ->  aoe-locale/ (ignorata da git, fuori da public/: non finisce in dist/, zip o catalogo)
 //                            src/battaglia/aoeManifest.ts (solo misure)
 //   npx vite-node tools/aoe/atlanti.ts suoli  ->  rifà solo i terreni, senza toccare il resto
+//   npx vite-node tools/aoe/atlanti.ts fuoco  ->  rifà solo le fiamme delle frecce incendiarie
 // Una riga per direzione, una colonna per fotogramma. I colori sono cotti qui: da file:// non si leggono i pixel.
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { COLORE_COMANDANTE, COLORE_ROMANO, COMANDANTE, FAZIONI, messaggeroDi, ROMANI, tipo, type Azione, type TipoId } from '../../src/battaglia/dati';
 import { BARBARI, DECORI, SUOLI, SUOLO, type Decoro } from '../../src/battaglia/luoghi';
 import { writePng, type Image } from '../png';
-import { AOE, diretto, leggi as leggiFile, palette as leggiPalette, PALETTE_DI, rgba, rgba32, SLP_DIR, type Fotogramma, type Rgb, type Slp } from './slp';
+import { AOE, diretto, EFFETTI, leggi as leggiFile, palette as leggiPalette, PALETTE_DI, rgba, rgba32, SLP_DIR, type Fotogramma, type Rgb, type Slp } from './slp';
 
 /** Lo stesso file serve a più fazioni, la stessa palette a ogni fotogramma: si leggono una volta sola. */
 function unaVolta<T>(f: (k: string) => T): (k: string) => T {
@@ -92,11 +93,47 @@ function suolo(nome: string, file: string): void {
   }
   writePng(`${OUT}/suolo-${nome}.png`, img);
 }
+/** Una fiamma che si ripete: `n` dei primi `per` fotogrammi, dalla misura x4 ridotta a metà, così i bordi sono morbidi. */
+function fuoco(nome: string, file: string, per: number, n: number): void {
+  const s = leggi(`${SLP_DIR}/${file}_x4.slp`), pal = palette(EFFETTI), ff = Array.from({ length: n }, (_, k) => s.fotogrammi[Math.floor((k * per) / n)]);
+  const meta = (v: number) => Math.ceil(v / 2) + 1, max = (f: (x: Fotogramma) => number) => Math.max(...ff.map(f));
+  const ax = meta(max((f) => f.hx)), ay = meta(max((f) => f.hy)), cw = ax + meta(max((f) => f.w - f.hx)), ch = ay + meta(max((f) => f.h - f.hy));
+  const img: Image = { width: cw * n, height: ch, data: new Uint8Array(cw * n * ch * 4) };
+  ff.forEach((f, k) => {
+    const { px } = rgba(s, f, pal, pal);
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+      const somma = [0, 0, 0];
+      let pieni = 0;
+      for (const dy of [0, 1]) for (const dx of [0, 1]) {
+        const X = (x - ax) * 2 + dx + f.hx, Y = (y - ay) * 2 + dy + f.hy, o = (Y * f.w + X) * 4;
+        // Pochi pixel alla base escono scuri o verdi: non sono fuoco.
+        if (X < 0 || Y < 0 || X >= f.w || Y >= f.h || !px[o + 3] || px[o] < 150 || px[o] < px[o + 1]) continue;
+        for (let q = 0; q < 3; q++) somma[q] += px[o + q];
+        pieni++;
+      }
+      if (pieni) img.data.set([...somma.map((v) => Math.round(v / pieni)), Math.round((pieni / 4) * 255)], (y * img.width + k * cw + x) * 4);
+    }
+  });
+  writePng(`${OUT}/${nome}.png`, img);
+  manifesto[nome] = { cw, ch, ax, ay, n, dir: [0] };
+}
+function fuochi(): void {
+  fuoco('fiamma', 'e_all_fire5small', 60, 30);
+  fuoco('freccia-accesa', 'e_all_arrow_fire', 60, 15); // la prima direzione: verso destra
+}
 if (!existsSync(SLP_DIR)) throw new Error(`Age of Empires DE non trovato in ${AOE}`);
 if (process.argv.includes('suoli')) {
   mkdirSync(OUT, { recursive: true });
   for (const [nome, { file }] of Object.entries(SUOLI)) suolo(nome, file);
   console.log('terreni rifatti');
+  process.exit(0);
+}
+if (process.argv.includes('fuoco')) {
+  fuochi();
+  const file = 'src/battaglia/aoeManifest.ts', righe = readFileSync(file, 'utf8').split('\n').filter((r) => !Object.keys(manifesto).some((k) => r.startsWith(`  '${k}':`)));
+  righe.splice(righe.findIndex((r) => r.startsWith('};')), 0, ...Object.entries(manifesto).map(([k, v]) => `  '${k}': ${JSON.stringify(v)},`));
+  writeFileSync(file, righe.join('\n'));
+  console.log('fiamme rifatte');
   process.exit(0);
 }
 rmSync(OUT, { recursive: true, force: true });
@@ -134,6 +171,8 @@ edificio('torre-crollo', 'b_rom_tower_destruction', Array.from({ length: 15 }, (
 for (const [nome, [file, fotogrammi]] of Object.entries(DECORI)) edificio(nome, file, fotogrammi, BARBARI.includes(nome as Decoro) ? '#8a6a48' : COLORE_ROMANO);
 
 for (const [nome, { file }] of Object.entries(SUOLI)) suolo(nome, file);
+
+fuochi();
 
 const SUONI: Record<string, string[]> = {
   freccia: [1, 2, 3, 4].map((k) => `archer_shot${k}`),

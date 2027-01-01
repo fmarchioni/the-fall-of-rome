@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The End - The Fall of Rome 2027</title>
+    <link rel="stylesheet" href="/src/theend/theend.css" />
+  </head>
+  <body>
+    <main id="fine">
+      <div class="scena">
+        <video src="finale/finale_clip.mp4" muted playsinline preload="auto" aria-hidden="true"></video>
+        <video class="apertura" muted playsinline preload="auto" aria-hidden="true"></video>
+        <canvas class="occhio" aria-hidden="true"></canvas>
+        <div class="velo"></div>
+        <div class="mappa"></div>
+        <div class="testi"></div>
+        <div class="grana"></div>
+        <div class="bande"></div>
+      </div>
+      <button class="avvia" type="button" hidden>Guarda il finale</button>
+      <a class="salta" href="index.html">Salta</a>
+    </main>
+    <script type="module" src="/src/theend/main.ts"></script>
+  </body>
+</html>

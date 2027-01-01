@@ -3,6 +3,8 @@
 //   T(c,0..10) -> tribes
 //   A(c,0..3) -> armeniiMoney, armenii, persiiMoney, persii
 
+import type { Assault } from '../data/history';
+import type { Annals } from './annals';
 import { INITIAL_ARMIES, INITIAL_TRIBES, TRIBE_COUNT, type Empire } from '../data/foes';
 import type { Pact } from './pacts';
 import { INITIAL_ROMAN_PROVINCES, PROVINCE_COUNT, PROVINCES } from '../data/provinces';
@@ -19,6 +21,8 @@ export interface ProvinceState {
   armenii: number;
   persiiMoney: number;
   persii: number;
+  /** Commander mode, RULE R-35: coins the next income loses to rebuild the city gate broken in battle. */
+  repairs?: number;
 }
 
 export type Phase = 'income' | 'movement' | 'combat' | 'over';
@@ -32,7 +36,7 @@ export interface Movers {
 /** Estimated end of the empire (durata-impero.md). */
 export interface Fall {
   year: number;
-  /** Years after 450. */
+  /** Years after the last turn played. */
   remaining: number;
   /** Against the real 476. */
   delta: number;
@@ -85,6 +89,13 @@ export interface GameState {
   displaced?: number[];
   /** Historical games: barbarian lands held by Rome, first and last year of each time. */
   conquests?: { province: number; from: number; to: number }[];
+  /** Historical games: who came where this turn, to tell it before the battle. */
+  arrivals?: (Pick<Assault, 'people' | 'to' | 'who' | 'called'> & { /** Only because the game has left the real history (R-37). */ whatIf?: true })[];
+  /** Historical games, RULE R-37: peoples wiped out in battle, by province and turn, and how the calendar has changed so far (data/whatif.ts). */
+  beaten?: { people: string; province: string; year: number; /** Met in the open. */ open?: boolean }[];
+  dominoes?: { id: string; year: number }[];
+  /** Historical games: losses and memorable victories, for the finale (annals.ts). */
+  annals?: Annals;
   /** Last year the Huns were hired against another people: one army a turn, for the whole empire. */
   hunsHired?: number;
   /** The Visigothic marriage happens once per game. */
@@ -97,6 +108,14 @@ export interface GameState {
 export const FIRST_YEAR = 395;
 export const LAST_YEAR = 450;
 export const YEAR_STEP = 5;
+/** RULE R-36: historical games go on to the fall of the West, five turns more. The last one is played as 476 (shownYear). */
+export const LAST_HISTORICAL_YEAR = 475;
+export const lastYear = (s: Pick<GameState, 'history'>): number => (s.history ? LAST_HISTORICAL_YEAR : LAST_YEAR);
+/** The year to show the player: turn 475 is the one of 476. */
+export const shownYear = (year: number): number => (year === LAST_HISTORICAL_YEAR ? 476 : year);
+const ITALIA = PROVINCES.findIndex((p) => p.name === 'ITALIA');
+/** RULE R-36: with no legion left in Italy the western empire is over. Plundered or disputed is not lost. */
+export const italyLost = (s: GameState): boolean => !!s.history && !isRoman(s.provinces[ITALIA]);
 
 export function turnNumber(year: number): number {
   return (year - 390) / 5;

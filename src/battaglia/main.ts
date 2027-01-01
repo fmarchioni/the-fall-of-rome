@@ -1,5 +1,5 @@
 // Pagina di prova delle battaglie: si scelgono le forze, poi si combatte (scontro.ts).
-import { Campo } from './campo';
+import { Campo, vestiRomani } from './campo';
 import { componi, FAZIONI, fazione, ROMANI, tipo, type Romano, type TipoId } from './dati';
 import { LUOGHI } from './luoghi';
 import { musica } from '../musica';
@@ -11,7 +11,7 @@ const maxNemici = () => (prep.scenario === 'conquista' ? 70 : 120);
 const MAX: Record<Romano, number> = { mob: 40, stat: 30, aux: 30, cav: 16 };
 const NOMI: Record<Romano, string> = { mob: 'Legioni mobili', stat: 'Legioni statiche', aux: 'Ausiliari', cav: 'Cavalleria' };
 const RUOLO: Record<Romano, string> = { mob: 'possono uscire', stat: 'tengono le mura', aux: 'arcieri sulle mura', cav: 'esce dalla porta nord' };
-const RUOLO_CONQUISTA: Record<Romano, string> = { mob: 'entrano dalla breccia', stat: 'non lasciano le loro città', aux: 'tirano a chi è sulle mura', cav: 'carica nella breccia' };
+const RUOLO_CONQUISTA: Record<Romano, string> = { mob: 'entrano dalla breccia', stat: 'non lasciano le loro città', aux: 'tirano sulle mura e oltre', cav: 'carica nella breccia' };
 const RUOLO_CAMPO: Record<Romano, string> = { mob: 'spade', stat: 'lance, forti contro i cavalieri', aux: 'tirano con l\'arco', cav: 'sulle ali' };
 
 const parametri = new URLSearchParams(location.search);
@@ -34,6 +34,8 @@ prep.nemici = numero('nemici', proposti());
 
 /** La provincia scelta; vuota: quella della fazione. */
 let provincia = parametri.get('luogo')?.toUpperCase() ?? '';
+/** Ridisegnano i ritratti dei Romani: lo scudo cambia col luogo. */
+let ritratti: (() => void)[] = [];
 const nomeLuogo = (p: string) => p[0] + p.slice(1).toLowerCase();
 
 const tela = (w: number, h: number) => el('canvas', { width: w, height: h });
@@ -50,7 +52,7 @@ function campoNumero(nome: string, nota: string, max: number, valore: number, ri
   barra.oninput = () => metti(barra.value);
   casella.oninput = () => metti(casella.value);
   const figura = tela(56, 56);
-  if (ritratto) Campo.ritratto(figura, ...ritratto);
+  if (ritratto) ritratti.push(() => Campo.ritratto(figura, ...ritratto));
   return el('div', { className: 'forza' }, figura, el('label', {}, nome, el('small', { className: 'na' }, ` ${nota}`)), casella, barra);
 }
 
@@ -58,6 +60,7 @@ function campoNumero(nome: string, nota: string, max: number, valore: number, ri
 const schierati = (): Preparazione => (prep.scenario === 'conquista' ? { ...prep, romani: { ...prep.romani, stat: 0 } } : prep);
 
 function preparazione(): void {
+  ritratti = [];
   const catapulte = prep.scenario === 'conquista' ? el('p', { className: 'na' }) : undefined;
   const truppe = el('div', { className: 'truppe' }), errore = el('span', { className: 'errore' });
   const via = el('button', { className: 'primary', textContent: 'Alle armi!' });
@@ -79,7 +82,8 @@ function preparazione(): void {
     luoghi.replaceChildren(el('option', { value: '', textContent: `la terra dei nemici (${nomeLuogo(fazione(prep.fazione).luogo)})` }), ...Object.keys(LUOGHI).sort().map((p) => el('option', { value: p, textContent: nomeLuogo(p) })));
     luoghi.value = provincia in LUOGHI ? provincia : '';
   };
-  luoghi.onchange = () => { provincia = luoghi.value; };
+  const vesti = () => { vestiRomani(provincia in LUOGHI ? provincia : fazione(prep.fazione).luogo); ritratti.forEach((f) => f()); };
+  luoghi.onchange = () => { provincia = luoghi.value; vesti(); };
   const disegnaNemici = () => {
     posto.replaceChildren(campoNumero(prep.scenario === 'conquista' ? 'Difensori' : 'Attaccanti', `(proposti: ${proposti()})`, maxNemici(), prep.nemici, undefined, (n) => { prep.nemici = n; aggiorna(); }));
   };
@@ -92,6 +96,7 @@ function preparazione(): void {
       fazioni.querySelectorAll('button').forEach((x) => { x.ariaPressed = String(x === b); });
       disegnaNemici();
       disegnaLuoghi();
+      vesti();
       aggiorna();
     };
     return b;
@@ -112,13 +117,16 @@ function preparazione(): void {
       el('section', {}, el('h2', { textContent: { campo: 'I Romani (tu)', fortino: 'I difensori romani (tu)', conquista: 'I Romani all’assalto (tu)' }[prep.scenario] }),
         ...(Object.keys(ROMANI) as Romano[]).filter((k) => k !== 'stat' || prep.scenario !== 'conquista').map((k) => campoNumero(NOMI[k], { campo: RUOLO_CAMPO, fortino: RUOLO, conquista: RUOLO_CONQUISTA }[prep.scenario][k], MAX[k], prep.romani[k], [ROMANI[k], 'romani'], (n) => { prep.romani[k] = n; aggiorna(); })),
         catapulte ?? '',
-        el('div', { className: 'via' }, via, pulsanteSoldati(preparazione), errore))),
+        el('div', { className: 'via' }, via, pulsanteSoldati(preparazione), musica.pulsante(el('button')), errore))),
   );
+  vesti();
+  musica.vai('preparazione');
 }
 
 function battaglia(): void {
+  musica.vai(musica.avvio ? 'silenzio' : 'battaglia'); // subito, al clic: il campo arriva appena caricato
   const ancora = () => { prep.seme = (Math.random() * 2 ** 31) | 0; battaglia(); };
-  const cambia = () => { fermaScontro(); musica.vai('campagna'); preparazione(); };
+  const cambia = () => { fermaScontro(); preparazione(); };
   // ?via&bot&prova=20: salta ai 20 secondi, per i controlli
   void mostraScontro(app, schierati(), {
     titolo: titoloEsito, comando: { testo: 'Cambia forze', fai: cambia }, botRomani: parametri.has('bot'), luogo: provincia in LUOGHI ? provincia : undefined, prova: numero('prova', 0),
@@ -126,5 +134,7 @@ function battaglia(): void {
   });
 }
 
+musica.inProva();
+if (parametri.has('prova')) Object.assign(window, { __musica: musica });
 if (parametri.has('via')) battaglia();
 else preparazione();

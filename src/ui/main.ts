@@ -9,12 +9,13 @@ import { beginHistory, peopleId } from '../core/assaults';
 import { forcesSnapshot, foesPresent } from '../core/combat';
 import { newGame, submitBattle, submitCombatTarget, submitAbandon, submitBribe, submitIntercept, submitTreaty, type StepResult } from '../core/engine';
 import type { BattleReport, GameEvent } from '../core/events';
-import { LAST_YEAR, besieging, attackStrength, createInitialState, hostilePresence, isRoman, romanUnits, turnNumber, type GameState, type ProvinceState } from '../core/state';
+import { besieging, attackStrength, createInitialState, FIRST_YEAR, hostilePresence, isRoman, italyLost, lastYear, romanUnits, shownYear, turnNumber, type GameState, type ProvinceState } from '../core/state';
 import { canIntercept } from '../core/intercept';
 import { FALL_OF_EAST, scenario } from '../core/scenario';
 import { pactWith } from '../core/pacts';
 import { TRIBES, type FoeId } from '../data/foes';
 import { PROVINCES } from '../data/provinces';
+import { DOMINOES } from '../data/whatif';
 import { clearSave, listSaves, loadGame, saveGame, slotForNewGame, type SaveData, type SaveSlot } from '../persistence/saveLoad';
 import { showBattleScreen, type BattleScene, type GameMode } from './battle/battleScreen';
 import { pulsanteSoldati } from '../battaglia/scontro';
@@ -27,6 +28,7 @@ import { renderDecision, type DecisionPanel } from './decisionPanel';
 import { describeEvents, romansInvolved, type LogLine } from './eventLog';
 import { reportFrom, type Intel } from './intel';
 import { createMapSoldiers } from './mapSoldiers';
+import { esitoDi } from '../theend/bilancio';
 import { chooseGenerals, generalHtml } from './generals';
 import { GENERALS, LED_STRENGTH, ledByPlayer } from '../data/generals';
 import { PEDINE } from './pedine';
@@ -229,17 +231,19 @@ function showSetup(): void {
   app.classList.add('setup');
   $('map').inert = true;
   const saves: [SaveSlot, SaveData | null][] = QUICK ? [['quick', loadGame('quick')]] : listSaves().map((d, i) => [i, d]);
-  $('slots').innerHTML = saves.map(([id, d]) => `<li>${d ? `<button type="button" data-slot="${id}">${slotText(d)}</button><button type="button" data-delete="${id}" title="Cancella questa partita" aria-label="Cancella la partita del ${d.state.year} d.C.">${BIN}</button>` : '<span class="free">Slot libero</span>'}</li>`).join('');
+  $('slots').innerHTML = saves.map(([id, d]) => `<li>${d ? `<button type="button" data-slot="${id}">${slotText(d)}</button><button type="button" data-delete="${id}" title="Cancella questa partita" aria-label="Cancella la partita del ${shownYear(d.state.year)} d.C.">${BIN}</button>` : '<span class="free">Slot libero</span>'}</li>`).join('');
   const full = saves.every(([, d]) => d);
   $('full').hidden = !full;
   if (full) $('full').textContent = QUICK ? 'Una nuova partita sostituisce quella salvata.' : `Gli slot sono pieni: una nuova partita prende il posto della più vecchia, la n. ${slotForNewGame() + 1}.`;
 }
 
+const turnText = (s: GameState): string => `turno ${turnNumber(s.year)}/${turnNumber(lastYear(s))}`;
+
 /** A saved game in the list: when it was last played, and where it has got to. */
 function slotText({ state: s, mode: m, savedAt }: SaveData): string {
   const day = savedAt ? new Date(savedAt).toLocaleString('it-IT', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Data non registrata';
-  const where = s.phase === 'over' ? 'finita' : `turno ${turnNumber(s.year)}/12`;
-  return `<strong>${s.year} d.C.</strong><span>${where} · ${MODES[m ?? 'classic'].name.replace('Gioco ', '').toLowerCase()}</span><small>${day}</small>`;
+  const where = s.phase === 'over' ? 'finita' : turnText(s);
+  return `<strong>${shownYear(s.year)} d.C.</strong><span>${where} · ${MODES[m ?? 'classic'].name.replace('Gioco ', '').toLowerCase()}</span><small>${day}</small>`;
 }
 
 function leaveSetup(): void {
@@ -255,7 +259,7 @@ setup.addEventListener('submit', (e) => {
     leaveSetup();
     startNew(m, chosen);
   };
-  if (m === 'commander') chooseGenerals(app, { provinces: createInitialState(0).provinces, light: map.light, done: begin });
+  if (m === 'commander') chooseGenerals(app, { provinces: createInitialState(0).provinces, year: FIRST_YEAR, light: map.light, done: begin });
   else begin();
 });
 $('slots').addEventListener('click', (e) => {
@@ -282,10 +286,26 @@ setup.querySelector('[data-action="test-battles"]')!.addEventListener('click', (
 // When nothing is queued and the engine waits for a combat target, the battle
 // screen opens with the choice.
 
-type Scene = { kind: 'modal'; html: string } | { kind: 'battle'; report: BattleReport };
+type Scene = { kind: 'film' } | { kind: 'modal'; html: string } | { kind: 'battle'; report: BattleReport };
 const scenes: Scene[] = [];
 let busy = false;
 const modal = $<HTMLDialogElement>('modal');
+
+/** The finale (theend.html) and its music are not in the distributed build: there the game ends with the result. */
+let hasFilm = false;
+{
+  const probe = new Image();
+  probe.onload = () => { hasFilm = true; };
+  probe.src = 'finale/roma.jpg';
+}
+const filmReady = (s: GameState) => hasFilm && !!s.history && !QUICK;
+/** Fades to black, then the finale of this game; from there back to its result (?risultato=). */
+function showFilm(): void {
+  const dark = document.createElement('div');
+  dark.className = 'to-film';
+  document.body.append(dark);
+  setTimeout(() => { location.href = `${esitoDi(state) === 'peggio' ? 'theend2' : 'theend'}.html?partita=${slot}&torna=${location.pathname.split('/').pop() || 'index.html'}`; }, 1600);
+}
 
 function queueModal(html: string): void {
   scenes.push({ kind: 'modal', html });
@@ -314,7 +334,10 @@ function pump(): void {
   musica.vai(state?.phase === 'combat' || scenes.some((x) => x.kind === 'battle') ? 'guerra' : 'campagna');
   if (marching()) return;
   const scene = scenes.shift();
-  if (scene?.kind === 'modal') {
+  if (scene?.kind === 'film') {
+    busy = true;
+    showFilm();
+  } else if (scene?.kind === 'modal') {
     busy = true;
     modal.querySelector('.modal-body')!.innerHTML = scene.html;
     modal.showModal();
@@ -366,16 +389,18 @@ function battleCalls(): Omit<CommandCallbacks, 'done'> {
   const settle = (r: StepResult): string | null => {
     if (!r.ok) return r.error;
     const { battles, after } = commit(r);
-    enqueue(battles, after);
+    enqueue(battles, after, state.phase === 'over');
     return null;
   };
   return {
     strength: generals && leaderAt(state.province) !== undefined ? LED_STRENGTH : 1,
     leader: leaderAt(state.province),
     state: () => state,
-    outcome(after, result) {
-      const error = settle(submitBattle(state, after, result));
-      if (error) throw new Error(error);
+    outcome(after, result, gate) {
+      const r = submitBattle(state, after, result, { gate }), error = settle(r);
+      if (error || !r.ok) throw new Error(error ?? '');
+      const broken = r.events.find((e) => e.type === 'gateBroken');
+      return broken?.type === 'gateBroken' ? broken.cost : 0;
     },
     intercepted(sent, after, result) {
       const r = submitIntercept(state, sent, after, result), error = settle(r);
@@ -457,7 +482,7 @@ function replaceGenerals(had: readonly number[]): void {
   };
   busy = true;
   if (GENERALS.some((_, g) => isRoman(state.provinces[g]) && !keep.includes(g))) {
-    chooseGenerals(app, { provinces: state.provinces, light: map.light, keep, lost: had.filter((g) => !keep.includes(g)), done: settle });
+    chooseGenerals(app, { provinces: state.provinces, year: state.year, fellIn: (id) => state.annals?.lost.filter((l) => l.province === id).at(-1)?.year ?? state.year, light: map.light, keep, lost: had.filter((g) => !keep.includes(g)), done: settle });
   } else settle(keep);
 }
 
@@ -499,7 +524,7 @@ function statusHtml(s: GameState): string {
     .join('');
   // Same columns as the original status screen (L4300–L4380): no enemy figures.
   return `<h2>Stato delle province romane</h2>
-    <p>Inizio della fase entrate del turno ${turnNumber(s.year)} (${s.year} d.C.)</p>
+    <p>Inizio della fase entrate del turno ${turnNumber(s.year)} (${shownYear(s.year)} d.C.)</p>
     <table class="status"><thead><tr><th>Provincia</th><th>Denaro</th><th>Mobili</th><th>Statiche</th></tr></thead>
     <tbody>${rows || '<tr><td colspan="4">Nessuna provincia romana.</td></tr>'}</tbody></table>`;
 }
@@ -509,11 +534,13 @@ function gameOverHtml(s: GameState): string {
   const { fall } = r;
   const years = (n: number) => `${n} ${n === 1 ? 'anno' : 'anni'}`;
   const fallHtml = fall ? `<p class="outcome">L’impero romano cade nel ${fall.year} d.C.</p>
-    <p>${fall.delta === 0 ? 'Come nella storia vera (476)' : `<strong>${years(Math.abs(fall.delta))} ${fall.delta > 0 ? 'dopo' : 'prima'}</strong> rispetto alla storia vera (476)`}${fall.remaining ? `; resiste ancora ${years(fall.remaining)} dopo il 450` : ''}.</p>
+    ${italyLost(s) ? `<p>${ITALY_FELL}</p>` : ''}
+    <p>${fall.delta === 0 ? 'Come nella storia vera (476)' : `<strong>${years(Math.abs(fall.delta))} ${fall.delta > 0 ? 'dopo' : 'prima'}</strong> rispetto alla storia vera (476)`}${fall.remaining && s.year <= 450 ? `; resiste ancora ${years(fall.remaining)} dopo il ${shownYear(s.year)}` : ''}.</p>
     ${fall.factors.length ? `<table class="status"><thead><tr><th>Provincia</th><th>Anni</th></tr></thead><tbody>${fall.factors.map((f) =>
-      `<tr><th>${provinceName(f.province)} ${f.years > 0 ? 'conservata' : 'perduta'}</th><td>${f.years > 0 ? '+' : '−'}${Math.abs(f.years)}</td></tr>`).join('')}</tbody></table>` : ''}` : '';
+      `<tr><th>${provinceName(f.province)} ${r.disputed.includes(f.province) ? 'contesa' : f.years > 0 ? 'conservata' : 'perduta'}</th><td>${f.years > 0 ? '+' : '−'}${Math.abs(f.years)}</td></tr>`).join('')}</tbody></table>` : ''}` : '';
   const list = (ids: number[]) => (ids.length ? ids.map(provinceName).join(', ') : 'nessuna');
   if (s.history && fall) return `<h2>Fine della partita</h2>
+    ${filmReady(s) ? '<p><button type="button" data-action="film">Guarda il finale</button></p>' : ''}
     ${scenarioHtml(s)}
     ${conquestsHtml(s, fall.year)}
     <h2>Il voto alla partita</h2>
@@ -522,7 +549,7 @@ function gameOverHtml(s: GameState): string {
     <p>Esito: <strong>${OUTCOME_LABEL[r.outcome]}</strong></p>
     <p><strong>Province romane</strong>: ${list(r.fullyRoman)}</p>
     <p><strong>Province contese</strong>: ${list(r.disputed)}</p>
-    <p class="note">Gallia, Hispania e Illyria erano romane solo in parte già nel 450: danno anni in più solo se sono libere da stranieri.</p>`;
+    <p class="note">${italyLost(s) ? 'Con l’Italia cade l’Occidente: le altre province non spostano la data.' : s.year > 450 ? 'Se l’Italia regge fino al 476, ogni provincia d’Occidente aggiunge anni: di più se è libera da stranieri. Quelle d’Oriente ne tolgono se sono perdute o contese.' : 'Gallia, Hispania e Illyria erano romane solo in parte già nel 450: danno anni in più solo se sono libere da stranieri.'}</p>`;
   return `<h2>Fine della partita</h2>
     <p class="outcome">${OUTCOME_LABEL[r.outcome]} <small>(${r.outcome})</small></p>
     <p>Punteggio: <strong>${fmt(r.score)}</strong></p>
@@ -536,13 +563,15 @@ function gameOverHtml(s: GameState): string {
     ${scenarioHtml(s)}`;
 }
 
+const ITALY_FELL = 'A fine turno in Italia non c’era più nessuna legione.';
+
 /** The "what if" of the game: barbarian lands held, and what would have become of them. */
 function conquestsHtml(s: GameState, fall: number): string {
   if (!s.conquests?.length) return '';
-  const east = scenario(s).east?.year ?? LAST_YEAR;
+  const east = scenario(s).east?.year ?? shownYear(s.year);
   const rows = s.conquests.map((c) => {
-    const { fate, west } = conquestAt(c.province)!, kept = c.to === LAST_YEAR;
-    return `<tr><th>${provinceName(c.province)}</th><td>${c.from === c.to ? c.from : `${c.from}–${c.to}`}</td><td>${kept ? `${fate}${west && fall < 476 ? `, ma l’impero cade già nel ${fall}` : !west && east < FALL_OF_EAST ? `, ma l’Oriente cade già ${east > LAST_YEAR ? `verso il ${east}` : 'prima'}` : ''}` : 'perduta'}</td></tr>`;
+    const { fate, west } = conquestAt(c.province)!, kept = c.to === s.year;
+    return `<tr><th>${provinceName(c.province)}</th><td>${c.from === c.to ? shownYear(c.from) : `${c.from}–${shownYear(c.to)}`}</td><td>${kept ? `${fate}${west && fall < 476 ? `, ma l’impero cade già nel ${fall}` : !west && east < FALL_OF_EAST ? `, ma l’Oriente cade già ${east > shownYear(s.year) ? `verso il ${east}` : 'prima'}` : ''}` : 'perduta'}</td></tr>`;
   });
   return `<table class="status"><thead><tr><th>Nuova conquista</th><th>Romana</th><th>E poi?</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
@@ -553,12 +582,14 @@ const COMBAT_RULES = `<li><strong>Combattimento</strong>: attacchi un solo nemic
 const COMMANDER_RULES = `<li><strong>Combattimento</strong>: comandi tu, contro tutti i nemici della provincia insieme. Con legioni statiche difendi una città murata, che i nemici assaltano con le macchine; se entri in una provincia dei barbari li trovi chiusi in un fortino, e hai una catapulta (due se siete in molti) per aprire la breccia; altrimenti si combatte in campo aperto.</li>
     <li><strong>Intercettare</strong>: se in una provincia romana non ci sono nemici in guerra con te, puoi affrontare in campo aperto chi sta per entrarci, scegliendo quante mobili, cavalleria e ausiliari mandare. Le statiche, o almeno una legione, restano nel forte. Fuori siete più deboli che sulle mura, ma una sconfitta non fa perdere la provincia: i nemici entrano, la contendono, e da allora puoi solo difenderti finché non li annienti. Se vi hanno battuti possono attaccare il forte nello stesso turno: la probabilità è la parte delle loro forze ancora in piedi (metà delle forze, una volta su due).</li>
     <li><strong>Nuove conquiste</strong>: Bosporus, Helvetia, Armenia, Moesia, Caledonia, Frisia e Hibernia si possono prendere. Quando arrivi, il popolo lascia una guarnigione nel forte e si ritira oltre confine, da dove continua a razziare e prova a tornare. Finché tieni quella terra, le orde che vengono da lì devono prima superarla. Le truppe che mandi, però, mancano altrove.</li>
-    <li><strong>Ordini</strong>: scegli un reparto (tasti 1-4), poi clicca un nemico per attaccarlo o il terreno per spostarti. Un esercito col morale a terra va in rotta tutto insieme.</li>
-    <li><strong>Perdite</strong>: le unità calano in proporzione ai soldati caduti. Se vinci, i nemici superstiti lasciano la provincia; se perdi, restano.</li>
+    <li><strong>Ordini</strong>: scegli un reparto (tasti 1-5; i Lancieri sono le legioni statiche), poi clicca un nemico per attaccarlo o il terreno per spostarti. Un esercito col morale a terra va in rotta tutto insieme.</li>
+    <li><strong>Unità</strong>: in battaglia ogni legione schiera più unità, di solito 5 o 6, e le tribù nemiche si moltiplicano allo stesso modo: chi è più forte lo resta.</li>
+    <li><strong>Perdite</strong>: legioni e tribù calano in proporzione alle unità cadute. Se vinci, i nemici superstiti lasciano la provincia; se perdi, restano.</li>
+    <li><strong>Riparazioni</strong>: se i nemici sfondano il portone della città e la provincia resta romana, la sua prossima entrata cala di 1 denaro.</li>
     <li><strong>Trattative</strong>: prima della battaglia puoi trattare coi popoli, uno alla volta, col risparmio della provincia. Le proposte cambiano da provincia a provincia, come nella storia: terre in Gallia, oro in Tracia, solo la forza in Asia. Mettilo da parte nella fase delle entrate.</li>
     <li><strong>Generali</strong>: guidi tu le battaglie nelle province dei due generali scelti all’inizio (★ sulla mappa), e lì i Romani valgono il 10% in più. Guidi tu anche l’assalto a un fortino, se le legioni partono da una di quelle province. Se una di quelle province cade, scegli un altro generale tra i superstiti. Nelle altre combattono i legati: decidi tu se trattare o fare la guerra, nel pannello a destra, e vedi calare i due eserciti. Puoi affidare loro anche le tue battaglie, prima o durante.</li>`;
 const rulesHtml = () => `<h2>Regole in breve</h2>
-  <p>12 turni dal 395 al 450 d.C. Ogni turno: <strong>entrate e spese</strong>, <strong>movimento</strong>, <strong>combattimento</strong>.</p>
+  <p>${mode === 'commander' ? '17 turni dal 395 al 476' : '12 turni dal 395 al 450'} d.C. Ogni turno: <strong>entrate e spese</strong>, <strong>movimento</strong>, <strong>combattimento</strong>.</p>
   <ul>
     <li>Una provincia è romana finché ha almeno una legione (mobile o statica).</li>
     <li><strong>Entrate</strong>: entrata della provincia − 1 ogni 5 tribù presenti, divisa con gli eserciti nemici presenti, + risparmio.</li>
@@ -568,10 +599,10 @@ const rulesHtml = () => `<h2>Regole in breve</h2>
     <li><strong>Movimento</strong> verso province confinanti, anche nemiche (le conquisti). Arrivo all’inizio del combattimento.</li>
     ${mode === 'commander' ? COMMANDER_RULES : COMBAT_RULES}
     ${mode === 'commander'
-      ? '<li>Le tribù crescono ogni turno. Le <strong>grandi orde</strong> arrivano negli anni della storia: Alarico, Radagaiso, il Reno nel 406, Genserico in Africa, Attila. Chi sopravvive passa alla provincia successiva, se non ha un patto che lo trattiene; Unni, Persiani e razziatori tornano a casa.</li>'
+      ? '<li>Le tribù crescono ogni turno. Le <strong>grandi orde</strong> arrivano negli anni della storia: Alarico, Radagaiso, il Reno nel 406, Genserico in Africa, Attila, Odoacre nel 476. Chi sopravvive passa alla provincia successiva, se non ha un patto che lo trattiene; Unni, Persiani e razziatori tornano a casa.</li>'
       : '<li>Le tribù crescono ogni turno e dalle province non romane migrano (oltre 30). Gli eserciti orientali si finanziano e avanzano.</li>'}
     ${mode === 'commander'
-      ? '<li><strong>Esito finale</strong>: dalle province che tieni nel 450 si stima l’anno in cui cade l’impero. Nella storia fu il 476.</li>'
+      ? '<li><strong>Esito finale</strong>: se a fine turno in Italia non c’è più nessuna legione, cade l’impero d’Occidente e la partita finisce. Saccheggiata o contesa, resiste. Se arrivi al 476, l’anno della caduta vera, dalle province che tieni si stima quanto dura ancora.</li>'
       : '<li><strong>Punteggio finale</strong>: provincia romana libera = entrata intera, contesa = metà. 160+ vittoria strategica.</li>'}
   </ul>
   <p>Regole complete: <code>docs/rules-reference.md</code>.</p>`;
@@ -643,6 +674,8 @@ function absorb(events: GameEvent[], year: number): { battles: BattleReport[]; a
   // A battle fought by the player has already been seen.
   const toShow = battles.filter((b) => !b.commanded);
   const after: string[] = [];
+  const changed = events.flatMap((e) => (e.type === 'domino' ? DOMINOES.find((d) => d.id === e.id)?.tell ?? [] : []));
+  if (changed.length) after.push(`<h2>La storia cambia</h2>${changed.map((t) => `<p>${t}</p>`).join('')}`);
   if (events.some((e) => e.type === 'gameOver')) after.push(gameOverHtml(state));
   else if (STATUS_EACH_TURN && !QUICK && events.some((e) => e.type === 'phase' && e.phase === 'income')) after.push(statusHtml(state));
   return { battles: toShow, after };
@@ -658,8 +691,12 @@ function commit(r: StepResult & { ok: true }): { battles: BattleReport[]; after:
   return result;
 }
 
-function enqueue(battles: BattleReport[], after: string[]): void {
+function enqueue(battles: BattleReport[], after: string[], ended = false): void {
   battles.forEach((report) => scenes.push({ kind: 'battle', report }));
+  if (ended && filmReady(state)) {
+    scenes.push({ kind: 'film' });
+    return;
+  }
   after.forEach((html) => scenes.push({ kind: 'modal', html }));
 }
 
@@ -670,14 +707,14 @@ function apply(r: StepResult): void {
     return;
   }
   const { battles, after } = commit(r);
-  enqueue(battles, after);
+  enqueue(battles, after, state.phase === 'over');
   pump();
 }
 
 // ---- Rendering ----------------------------------------------------------------------
 
 function render(): void {
-  $('year').textContent = `${state.year} d.C. · turno ${turnNumber(state.year)}/12 · ${{ classic: 'classico', modern: 'moderno', commander: 'comandante' }[mode]}${QUICK ? ' · QUICK MODE' : ''}`;
+  $('year').textContent = `${shownYear(state.year)} d.C. · ${turnText(state)} · ${{ classic: 'classico', modern: 'moderno', commander: 'comandante' }[mode]}${QUICK ? ' · QUICK MODE' : ''}`;
   app.classList.toggle('commander', mode === 'commander');
   app.querySelector<HTMLButtonElement>('[data-action="auto"]')!.hidden = !CLASSIC || QUICK || (state.phase !== 'income' && state.phase !== 'movement');
   $('soldiers').hidden = !CLASSIC || !hasSprites || mode !== 'commander';
@@ -731,11 +768,11 @@ function renderInfo(): void {
     ...tribes.map((t) => `<li>${icon(TRIBES[t].toLowerCase() as keyof typeof PEDINE)}${tribeName(t)}: ${known(report?.tribes[t])} tribù${pactNote({ kind: 'tribe', tribe: t })}</li>`),
     ...(['armenii', 'persii'] as const).filter((e) => p[e] > 0).map((e) => `<li>${icon(e)}${empireName(e)}: ${known(report?.[e])} eserciti${pactNote({ kind: 'empire', empire: e })}</li>`),
   ];
-  const source = report ? `Numeri dall’ultima battaglia (${report.year} d.C.)` : 'Numeri sconosciuti: nessuna battaglia qui';
+  const source = report ? `Numeri dall’ultima battaglia (${shownYear(report.year)} d.C.)` : 'Numeri sconosciuti: nessuna battaglia qui';
   $('info').innerHTML = `
     <h2>${provinceName(id)} <small>${hostilePresence(p) ? 'romana, contesa' : 'romana'}</small></h2>
-    ${mode === 'commander' ? generalHtml(id, ledByPlayer(generals, id)) : ''}
-    <p>Entrata base ${baseIncome(id, state.history)} · risparmio ${p.savings}</p>
+    ${mode === 'commander' ? generalHtml(id, state.year, ledByPlayer(generals, id)) : ''}
+    <p>Entrata base ${baseIncome(id, state.history)} · risparmio ${p.savings}${p.repairs ? ` · riparazioni del portone −${p.repairs}` : ''}</p>
     <p>${icon('mobili')}Mobili ${p.mob} · statiche ${p.stat} · cavalleria ${p.cav} · ausiliari ${p.aux}</p>
     ${conquestHtml(id)}
     ${enemies.length ? `<ul class="enemies">${enemies.join('')}</ul><p class="note">${source}</p>` : '<p>Nessun nemico presente.</p>'}
@@ -797,3 +834,17 @@ function backToSetup(): void {
 }
 
 showSetup();
+
+modal.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-action="film"]')) showFilm(); });
+// Back from the finale: straight to the result of that game.
+const seenFilm = new URLSearchParams(location.search).get('risultato');
+if (seenFilm !== null) {
+  history.replaceState(null, '', location.pathname);
+  const id = Number(seenFilm), saved = Number.isInteger(id) ? loadGame(id) : null;
+  if (saved?.state.phase === 'over') {
+    slot = id;
+    leaveSetup();
+    continueGame(saved);
+    queueModal(gameOverHtml(saved.state));
+  }
+}

@@ -3,7 +3,7 @@
 // (src/battaglia) and its losses are then told in fifteen seconds, with one bar for each army
 // and one for each kind of troops. The outcome is the same whether it is watched or skipped.
 
-import { battagliaDiCampagna, cronaca, esitoCampagna, ritmo, type Schiera } from '../../battaglia/campagna';
+import { battagliaDiCampagna, cronaca, esitoCampagna, portoneSfondato, ritmo, type Schiera } from '../../battaglia/campagna';
 import { fazione } from '../../battaglia/dati';
 import { el, titoloEsito } from '../../battaglia/scontro';
 import { canIntercept, maxSally } from '../../core/intercept';
@@ -12,7 +12,7 @@ import type { Movers } from '../../core/state';
 import { PEDINE } from '../pedine';
 import { empireName, foeWithArticle, provinceName, tribeName } from '../text';
 import { TRIBES } from '../../data/foes';
-import { abandonedText, lossesTable, muster, sallyText, showChoices, stillHere, type BattleSite, type CommandCallbacks } from './choicesPanel';
+import { abandonedText, lossesTable, muster, repairsNote, sallyText, showChoices, stillHere, type BattleSite, type CommandCallbacks } from './choicesPanel';
 
 /** How long the battle is told, in milliseconds. */
 const TOLD = 15_000;
@@ -75,7 +75,7 @@ export function showLegateBattle(side: HTMLElement, cb: LegateCallbacks): () => 
       const n = el('output'), fill = el('i');
       fill.style.setProperty('--c', color);
       const row = el('div', { className: cls }, el('p', {}, icon ? el('img', { src: icon, alt: '' }) : '', el('span', { textContent: name }), n), el('div', { className: 'morale' }, fill));
-      return { row, set(alive: number) { n.textContent = `${alive}/${total}`; fill.style.width = `${(100 * alive) / total}%`; row.classList.toggle('persa', !alive); } };
+      return { row, set(alive: number) { n.textContent = `${alive}/${total}${cls === 'esercito' ? ' unità' : ''}`; fill.style.width = `${(100 * alive) / total}%`; row.classList.toggle('persa', !alive); } };
     };
     const armies = (['romani', 'nemici'] as const).map((lato) => {
       const mine = schiere.flatMap((x, i) => (x.lato === lato ? [{ x, i }] : []));
@@ -107,9 +107,10 @@ export function showLegateBattle(side: HTMLElement, cb: LegateCallbacks): () => 
       cb.clash(false);
       show(quadri.length - 1, true);
       const { dopo, esito } = esitoCampagna(b, before);
-      if (!sent) cb.outcome(dopo, esito);
+      let repairs = 0;
+      if (!sent) repairs = cb.outcome(dopo, esito, portoneSfondato(b));
       else return end(`${provinceName(site.province)}: ${titoloEsito(b).toLowerCase()}`, el('p', { textContent: sallyText(esito, cb.intercepted(sent, dopo, esito)) }), ...armies.map((a) => a.box), lossesTable(before, dopo, 'In campo aperto'));
-      end(`${provinceName(site.province)}: ${titoloEsito(b).toLowerCase()}`, ...(dopo.mob + dopo.stat ? [] : [el('p', { className: 'warn', textContent: 'La provincia non è più romana.' })]), ...(esito === 'won' ? [el('p', { textContent: 'I nemici superstiti lasciano la provincia.' })] : []), ...armies.map((a) => a.box), lossesTable(before, dopo));
+      end(`${provinceName(site.province)}: ${titoloEsito(b).toLowerCase()}`, ...(dopo.mob + dopo.stat ? [] : [el('p', { className: 'warn', textContent: 'La provincia non è più romana.' })]), ...(esito === 'won' ? [el('p', { textContent: 'I nemici superstiti lasciano la provincia.' })] : []), ...repairsNote(repairs), ...armies.map((a) => a.box), lossesTable(before, dopo));
     };
     const frame = (t: number) => {
       if (stopped || !side.isConnected) return;

@@ -1,7 +1,7 @@
 // I mattoni comuni a uomini e bestie: materiali, solidi già orientati, snodi, passi.
 import { croce, dot, lungo, meno, per, piu, tra, verso, type Materia, type Solido, type V } from './render';
 
-export type AzioneId = 'walk' | 'attack' | 'idle' | 'death' | 'muro' | 'tetto';
+export type AzioneId = 'walk' | 'corsa' | 'batte' | 'attack' | 'idle' | 'death' | 'decapitato' | 'testa' | 'muro' | 'tetto' | 'esulta';
 
 // ---- Materiali --------------------------------------------------------------------
 export const rgb = (h: string): V => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)) as V;
@@ -49,7 +49,7 @@ export interface Stile {
   /** a torso nudo: solo calzoni, niente sottana */
   calzoni?: boolean;
   collo?: Materia;
-  scudo?: { largo: number; alto: number; m: Materia; taglio?: Solido['taglio']; umbone?: Materia };
+  scudo?: { largo: number; alto: number; m: Materia; taglio?: Solido['taglio']; umbone?: Materia; /** rettangolare e curvo: raggio della curva; la trama riceve (x, alto, largo) fra -1 e 1, x < 0 sul retro */ curvo?: number };
   arma: 'gladio' | 'spatha' | 'lancia' | 'arco' | 'clava' | 'ascia' | 'fionda' | 'nessuna';
   mantello?: Materia;
   mantelloCorto?: boolean;
@@ -86,6 +86,13 @@ export function piede(q: number, mezzo: number, alza: number, z: number): { p: V
   if (u < 0.5) return { p: [mezzo * (1 - 4 * u), 0, z], punta: Math.max(0, (u - 0.32) / 0.18) * 0.8 };
   const v = (u - 0.5) * 2, w = v * v * (3 - 2 * v);
   return { p: [mezzo * (2 * w - 1), alza * Math.sin(Math.PI * v), z], punta: (1 - v) * 0.8 };
+}
+/** Un piede che corre: un terzo del ciclo a terra, poi il tallone sale dietro e il ginocchio porta avanti. */
+export function corsa(q: number, mezzo: number, alza: number, z: number): { p: V; punta: number } {
+  const u = ((q % 1) + 1) % 1, T = 0.34;
+  if (u < T) return { p: [mezzo * (1 - (2 * u) / T), 0, z], punta: Math.max(0, (u - 0.18) / 0.16) };
+  const v = (u - T) / (1 - T), w = v * v * (3 - 2 * v);
+  return { p: [mezzo * (2 * w - 1), alza * Math.sin(Math.PI * v ** 0.75), z], punta: 1 - v };
 }
 export const ROTOLA = (l: Solido[], perno: V, asse: 'x' | 'z', a: number, sposta: V): Solido[] => {
   const c = Math.cos(a), s = Math.sin(a), g = (v: V): V => (asse === 'z' ? [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]] : [v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c]);

@@ -111,8 +111,106 @@ a prenderla (`RADUNA=1 CONQUISTA=1.5 OBIETTIVO=...`; 1.3 per Caledonia e Hiberni
 I turni contano solo quelli chiusi senza nemici dentro. Le differenze sotto i 15-20 anni di caduta possono essere caso. Moesia regge più di quanto dica
 il documento (fino ad Attila, verso il 440), Caledonia meno.
 
+### 30 dicembre 2026: riparazioni del portone (R-35)
+
+25 partite per riga, semi 1-25, politica `corrompi`, battaglie vere coi legati (`RIPARAZIONI` in `tools/aoe/partite.ts`). Province perse sulle 13 iniziali.
+
+| Costo del portone | Perse | Romane nel 450 | Senza nemici | Caduta | Thracia ancora romana |
+|---|---|---|---|---|---|
+| 0 | 2,24 | 10,76 | 8,64 | 512 | 96% |
+| 1 (nel gioco) | 2,48 | 10,52 | 8,40 | 496 | 72% |
+| 2 | 2,56 | 10,44 | 8,36 | 494 | 68% |
+
+Il portone cede in quasi metà dei 37 assedi di una partita. Sullo stesso seme la differenza fra 0 e 1 è 0,24 province, con errore 0,14: piccola e vicina al caso.
+
 ## Rifare le prove
 
 - `CAMPIONE=tools/aoe/out/campione.txt npx vite-node tools/aoe/partite.ts 200 corrompi 1`: battaglie pescate, pochi secondi. `PROVA='{"engaged":{...}}'` prova altri valori.
 - `npx vite-node tools/aoe/partite.ts 5 corrompi 1`: battaglie vere, più partite in parallelo.
 - `npx vite-node tools/aoe/orde.ts <file>`: riscrive `orde-barbariche.md` dalle righe di `partite.ts`.
+
+## Estensione al 476 (R-36): prima misura
+
+I capitoli qui sopra descrivono la partita fino al 450. Da ora le partite storiche arrivano al 476. Fonti: `orde-barbariche.md`, corretto con la sezione 7 di `docs/the-fall-of-rome-2027-gemini.md`.
+
+- Assalti dal 455 al 475 aggiunti ad `ASSAULTS`. `onField` parte dalle tribù in battaglia, non dalla forza storica.
+- Attila nel 450: 17 tribù in Gallia (erano 13) e 13 in Italia (erano 5). Gli Svevi in Hispania (435-450) sono 12 invece di 20: nei dati restano "Vandali", perché gli Alemanni nel gioco tornano a casa e non occuperebbero la provincia.
+- Unni dopo Attila (`HISTORY.hunsKept`): ne resta il 55% nel 455, poi il 75, 70 e 65%, e nel 475 sono stabili.
+- I Vandali in Italia dal 445 in poi ripartono al turno dopo (`HISTORY.seaRaiders`): sono razzie dal mare. È una scelta di progetto.
+
+180 partite, semi 1-180, politica `corrompi`, battaglie pescate (`CAMPIONE`), **senza taratura**:
+
+| | Romana a fine partita |
+|---|---:|
+| Italia | 78% |
+| Gallia | 41% |
+| Hispania | 53% |
+| Illyria | 41% |
+| Africa | 1% |
+| Thracia | 49% |
+| Macedonia | 97% |
+| Dacia, Asia, Pontus, Orientis, Aegyptus | 100% |
+
+L'Italia cade nel 22% delle partite: 405 (2 partite), 455 (9), 460 (20), 465 (3), 470 (1), 476 (4). L'obiettivo proposto è circa il 50%. La Thracia, che nella storia resistette, cade troppo spesso: da correggere nella taratura.
+
+### Taratura (R-36)
+
+Ritocchi agli assalti, decisi dopo la prima misura: Odoacre 28 tribù (erano 16), Genserico in Italia +15% (17, 16 e 12 nel 455, 460 e 465), assalti alla Thracia -30% in tutti gli anni.
+
+270 partite, semi 1-270, politica `corrompi`, battaglie pescate:
+
+| | Romana a fine partita |
+|---|---:|
+| Italia | 49% |
+| Gallia | 47% |
+| Hispania | 49% |
+| Illyria | 42% |
+| Africa | 1% |
+| Thracia | 83% |
+| Macedonia | 99% |
+| Dacia, Asia, Pontus, Orientis, Aegyptus | 100% |
+
+L'Italia cade nel 51% delle partite: 455 (21 partite), 460 (38), 465 (9), 470 (1), 476 (68). Vale per il giocatore automatico, che affida le battaglie ai legati.
+
+### Prova: spingere le battaglie chiave verso l'esito storico (non adottata)
+
+Forza dei Romani aumentata nelle battaglie che vinsero davvero (Pollenzo, Fiesole, Arles, Campi Catalaunici) e ridotta in quelle che persero. 240 partite per valore, semi 1-240:
+
+| Spinta | L'Italia cade | Odoacre respinto, quando si combatte |
+|---:|---:|---:|
+| 0 | 50% | 37% |
+| 10% | 68% | 29% |
+| 25% | 82% | 19% |
+
+## Il mondo che reagisce (R-37)
+
+270 partite, semi 1-270, politica `corrompi` (nel 476 il giocatore automatico rifiuta le terre a Odoacre, come Oreste), battaglie pescate:
+
+| | Romana a fine partita |
+|---|---:|
+| Italia | 54% |
+| Gallia | 37% |
+| Hispania | 38% |
+| Illyria | 21% |
+| Africa | 2% |
+| Thracia | 92% |
+| Macedonia | 97% |
+| Altre province d'Oriente | 100% |
+
+L'Italia cade nel 46% delle partite: 455 (16 partite), 460 (29), 465 (8), 470 (1), 476 (70). Gallia, Hispania e Illyria calano rispetto a prima perché chi le ha salvate viene ancora attaccato.
+
+Prove forzate, 135 partite ciascuna:
+
+| Che cosa cambia | L'Italia cade | Gallia | Hispania | Africa |
+|---|---:|---:|---:|---:|
+| Africa rinforzata nel 430 (30 statiche e 60 denari in regalo) | 13% | 32% | 41% | 81% |
+| Alarico distrutto in campo aperto | 50% | 73% | 55% | 0% |
+
+Scostamenti dal documento di Gemini:
+
+- **Visigoti sconfitti in Italia:** il giocatore automatico ci riesce sempre, quindi la condizione avrebbe cancellato la storia in ogni partita. Serve batterli in campo aperto, nel 400 e nel 405. L'annullamento vale fino al 476, non solo per il 410 e 415.
+- **Attila:** servono quattro vittorie nei Balcani, non due, e salta anche l'assalto all'Italia.
+- **Illyria:** tolti gli assalti del 405 e del 425, e quello del 435 è di 12 tribù invece di 16: la provincia di solito in quegli anni è ancora romana.
+- **Hispania 430:** gli Svevi restano "Vandali" nei dati, perché gli Alemanni tornano a casa.
+- **DOM-05** tolto: non c'è un assalto dei Vandali all'Italia nel 476. **DOM-10** esteso al 465 e 470.
+- **Trattative in Italia:** saccheggio concordato e riscatto a Genserico non adottati: con quelli, e con le terre a Odoacre, l'Italia cadeva solo nel 7% delle partite.

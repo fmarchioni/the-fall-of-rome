@@ -1,6 +1,8 @@
 // Turns engine events into readable log lines (Italian).
 
+import { DOMINOES } from '../data/whatif';
 import type { BattleReport, GameEvent } from '../core/events';
+import { shownYear } from '../core/state';
 import { money, treatyNoun } from './treaties';
 import { UNIT_LABEL, empireName, fmt, foeLabel, provinceName, tribeName } from './text';
 
@@ -40,7 +42,7 @@ export function describeEvents(events: readonly GameEvent[], year: number, roman
     switch (e.type) {
       case 'phase':
         y = e.year;
-        out.push({ year: y, kind: 'phase', text: `${e.year} d.C. — fase ${e.phase === 'income' ? 'entrate e spese' : e.phase === 'movement' ? 'movimento' : 'combattimento'}` });
+        out.push({ year: y, kind: 'phase', text: `${shownYear(e.year)} d.C. — fase ${e.phase === 'income' ? 'entrate e spese' : e.phase === 'movement' ? 'movimento' : 'combattimento'}` });
         break;
       case 'income':
         out.push({ year: y, kind: 'economy', text: `${provinceName(e.province)}: entrata ${e.amount}, risparmio ${e.savings}.` });
@@ -71,11 +73,11 @@ export function describeEvents(events: readonly GameEvent[], year: number, roman
       case 'tribeMigration':
         if (romanIds.has(e.to)) {
           // Numbers are not reported (as in the original): only who moved where.
-          out.push({ year: y, kind: 'enemy', text: `Tribù di ${tribeName(e.tribe)} migrano da ${provinceName(e.from)} in ${provinceName(e.to)}${e.who ? `, guidate da ${e.who}` : ''}.` });
+          out.push({ year: y, kind: 'enemy', text: `${e.called ? e.called[0].toUpperCase() + e.called.slice(1) : `Tribù di ${tribeName(e.tribe)}`} migrano da ${provinceName(e.from)} in ${provinceName(e.to)}${e.who ? `, ${e.called ? 'guidati' : 'guidate'} da ${e.who}` : ''}.` });
         }
         break;
       case 'armyMigration':
-        out.push({ year: y, kind: 'enemy', text: `${(e.count ?? 1) > 1 ? 'Eserciti' : 'Un esercito'} ${empireName(e.empire)} ${(e.count ?? 1) > 1 ? 'avanzano' : 'avanza'} da ${provinceName(e.from)} in ${provinceName(e.to)}.` });
+        out.push({ year: y, kind: 'enemy', text: `${(e.count ?? 1) > 1 ? 'Eserciti' : 'Un esercito'} ${empireName(e.empire)} ${(e.count ?? 1) > 1 ? 'avanzano' : 'avanza'} da ${provinceName(e.from)} in ${provinceName(e.to)}${e.who ? `, ${(e.count ?? 1) > 1 ? 'guidati' : 'guidato'} da ${e.who}` : ''}.` });
         break;
       case 'armyEconomy':
         // Not reported: enemy army numbers are only learnt in battle.
@@ -86,6 +88,14 @@ export function describeEvents(events: readonly GameEvent[], year: number, roman
       case 'withdraw':
         out.push({ year: y, kind: 'gain', text: `${provinceName(e.province)}: ${foeLabel(e.foe)} lasciano una guarnigione nel forte${e.to === undefined ? '; gli altri si sottomettono a Roma' : ` e si ritirano in ${provinceName(e.to)}`}.` });
         break;
+      case 'gateBroken':
+        out.push({ year: y, kind: 'loss', text: `${provinceName(e.province)}: portone sfondato, ${money(e.cost)} in meno dalla prossima entrata per le riparazioni.` });
+        break;
+      case 'domino': {
+        const tell = DOMINOES.find((d) => d.id === e.id)?.tell;
+        if (tell) out.push({ year: y, kind: 'phase', text: `La storia cambia. ${tell}` });
+        break;
+      }
       case 'provinceLost':
         out.push({ year: y, kind: 'loss', text: `${provinceName(e.province)} non è più romana.` });
         break;
@@ -123,7 +133,7 @@ export function describeEvents(events: readonly GameEvent[], year: number, roman
         if (romansInvolved(e.report)) out.push({ year: y, kind: 'battle', text: battleSummary(e.report) });
         break;
       case 'gameOver':
-        out.push({ year: y, kind: 'end', text: e.earlyEnd ? 'Non resta alcuna forza romana: la partita termina.' : 'La partita è terminata.' });
+        out.push({ year: y, kind: 'end', text: e.italyLost ? `L’Italia è caduta: nel ${e.italyLost} finisce l’impero d’Occidente.` : e.earlyEnd ? 'Non resta alcuna forza romana: la partita termina.' : 'La partita è terminata.' });
         break;
     }
   }

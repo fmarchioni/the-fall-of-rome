@@ -39,6 +39,18 @@ export const COMBAT = {
     intercettata: 15,
     sfondamento: 1.25,
   },
+  /**
+   * L'attacco dei barbari in campo aperto: i fanti davanti, gli arcieri dietro a coprirli. `dietro`: quanto spesso tengono gli arcieri
+   * dietro invece che ai lati; `muove`: secondi prima di partire; `salva`: quanto più lontano arriva la salva, tirata in alto sopra i
+   * loro fanti. `cavalleria` e `aspetta`, per i Romani: a che distanza dei fanti nemici parte la carica sul fianco, `sgancia` secondi dopo l'urto si ritira, e fin quando i fanti reggono fermi.
+   */
+  copertura: { dietro: 1, muove: 2, salva: 200, cavalleria: 430, sgancia: 1.5, aspetta: 30 },
+  /** Conquista di un forte: gli arcieri romani tirano anche in alto, oltre le mura, su chi sta dentro. `gittata`: quanto più lontano arrivano così; `ogni`: secondi dopo i quali ognuno cambia fra chi è sulle mura e chi è dentro; `accosta`: di quanto si avvicinano più dello stretto necessario, per arrivare a tutti e due. */
+  parabola: { gittata: 260, ogni: 6, accosta: 60 },
+  /** La carica su barbari che avanzano ne spezza lo slancio: chi è entro `raggio` da un cavaliere che urta resta scosso per tanti secondi (barcolla e non colpisce), e l'esercito perde, una volta per carica, coesione e morale. */
+  scompiglio: { raggio: 150, secondi: 4, coesione: 15, morale: 6 },
+  /** I fanti barbari si lanciano sul nemico, e sulla porta quando ci va una squadra: da quanto lontano partono (in campo, e fra le mura), di quanto può riallontanarsi chi già corre, quanto più in fretta vanno, il passo di prima, e i secondi senza mischia per ripartire. */
+  assalto: { parte: 420, parteMura: 230, continua: 70, fretta: 1.5, passo: 0.88, riposo: 15 },
   coesione: { perdite: 1.2, mischia: 0.04, recupero: 0.5, ritirata: 6, rottura: 30, fanti: 0.9, arcieri: 0.8, moraleRotta: 20 },
   morale: {
     /** peso delle perdite: in campo aperto, e per chi difende mura intatte */

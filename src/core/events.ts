@@ -65,12 +65,16 @@ export type GameEvent =
   | { type: 'transfer'; from: number; to: number; amount: number }
   | { type: 'armyEconomy'; province: number; empire: Empire; before: number; after: number }
   | { type: 'move'; from: number; to: number; forces: Movers }
-  | { type: 'tribeMigration'; from: number; to: number; tribe: number; count: number; who?: string }
-  | { type: 'armyMigration'; from: number; to: number; empire: Empire; count?: number; who?: string }
+  | { type: 'tribeMigration'; from: number; to: number; tribe: number; count: number; who?: string; called?: string }
+  | { type: 'armyMigration'; from: number; to: number; empire: Empire; count?: number; who?: string; called?: string }
   /** After a defeat in the open: do the winners go on against the fort? `left`: share of them still standing, and the chance that they do. */
   | { type: 'pursuit'; province: number; left: number; attack: boolean }
   /** A people attacked at home leaves a garrison and withdraws; without `to` it submits. */
   | { type: 'withdraw'; province: number; foe: FoeId; to?: number }
+  /** The city gate was broken in battle: the next income pays for it. */
+  | { type: 'gateBroken'; province: number; cost: number }
+  /** RULE R-37: what the player has done changes the calendar of the assaults (data/whatif.ts). Told once. */
+  | { type: 'domino'; id: string }
   | { type: 'provinceLost'; province: number }
   | { type: 'provinceGained'; province: number }
   | { type: 'treaty'; province: number; foe: FoeId; kind: TreatyKind; price: number; to?: number; against?: FoeId; destroyed?: number }
@@ -81,4 +85,4 @@ export type GameEvent =
   | { type: 'pactBroken'; province: number; foe: FoeId; why: 'unpaid' | 'revolt' | 'betrayal' | 'denounced'; to?: number }
   | { type: 'battle'; report: BattleReport }
   | { type: 'phase'; phase: 'income' | 'movement' | 'combat'; year: number }
-  | { type: 'gameOver'; earlyEnd: boolean };
+  | { type: 'gameOver'; earlyEnd: boolean; /** R-36: the year Italy fell, and the West with it. */ italyLost?: number };

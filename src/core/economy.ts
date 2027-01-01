@@ -1,6 +1,7 @@
 // Income & expenditure phase (FALROME L1400–L1690, L2100–L2230).
 
-import { TRIBE_COUNT } from '../data/foes';
+import { TRIBES, TRIBE_COUNT } from '../data/foes';
+import { HISTORY } from '../data/history';
 import { PROVINCES, isNeighbour } from '../data/provinces';
 import { conquestAt } from './conquest';
 import type { GameEvent } from './events';
@@ -20,6 +21,9 @@ export const COST = {
   armyUpkeep: 2,
   armyRecruit: 3,
 } as const;
+
+/** RULE R-35: what a city gate broken in battle takes from the next income. */
+export const REPAIRS = { gate: 1 };
 
 export interface IncomeDecisions {
   convert: number;
@@ -63,14 +67,14 @@ export type Evaluated<T> = { ok: true; value: T } | { ok: false; error: string }
 /** RULE R-33: in historical games the poorest conquests yield less than they cost to hold. */
 export const baseIncome = (provinceId: number, history = false): number => (history ? conquestAt(provinceId)?.land?.income : undefined) ?? PROVINCES[provinceId].income;
 
-/** Roman share of the income (L1450–L1465), before adding savings. */
+/** Roman share of the income (L1450–L1465) less the repairs of the gate (R-35), before adding savings. */
 export function romanIncome(p: ProvinceState, provinceId: number, history = false): number {
   const tt = totalTribes(p);
   const legions = p.mob + p.stat;
   const share = Math.floor(
     ((baseIncome(provinceId, history) - tt / 5) * legions) / (legions + p.armenii + p.persii),
   );
-  return Math.max(0, share);
+  return Math.max(0, share - (p.repairs ?? 0));
 }
 
 /**
@@ -226,6 +230,7 @@ export function applyRomanIncome(
   p.cav = d.cavalry;
   p.aux = d.auxilia + federateAuxilia(s, provinceId);
   p.savings = ev.savings;
+  delete p.repairs;
   if (!isRoman(p)) events.push({ type: 'provinceLost', province: provinceId });
 }
 
@@ -261,10 +266,20 @@ export function runArmyEconomy(s: GameState, provinceId: number, tt: number, eve
   }
 }
 
+/** Historical games: once Attila is dead the Huns shrink instead of growing. */
+export function waning(s: GameState): { tribe: number; kept: number } | undefined {
+  const kept = s.history ? HISTORY.hunsKept[s.year] : undefined;
+  return kept === undefined ? undefined : { tribe: TRIBES.indexOf('HUNNI'), kept };
+}
+
 /** Tribal growth x(0.95–1.15) for every people present (L2200–L2220). */
-export function growTribes(p: ProvinceState, rng: Rng): void {
+export function growTribes(p: ProvinceState, rng: Rng, wane?: { tribe: number; kept: number }): void {
   for (let i = 0; i < TRIBE_COUNT; i++) {
     if (p.tribes[i] < 1) continue;
+    if (wane?.tribe === i) {
+      p.tribes[i] = Math.floor(p.tribes[i] * wane.kept);
+      continue;
+    }
     p.tribes[i] = Math.floor((p.tribes[i] * (rng.next() * 20 + 95)) / 100);
   }
 }
@@ -274,8 +289,9 @@ export function runNonRomanIncome(s: GameState, provinceId: number, rng: Rng, ev
   const p = s.provinces[provinceId];
   disbandTemporaryUnits(p);
   p.savings = 0; // L1430
+  delete p.repairs;
   runArmyEconomy(s, provinceId, totalTribes(p), events);
-  growTribes(p, rng);
+  growTribes(p, rng, waning(s));
 }
 
 function isWhole(n: number): boolean {

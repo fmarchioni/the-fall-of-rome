@@ -41,6 +41,8 @@ export interface Pact {
   share?: number;
   /** foedus: revolts in 100, on top of the usual ones. */
   risk?: number;
+  /** foedus: legions in the province that keep that extra risk away. */
+  guard?: number;
   /** Charged in the income step being decided. */
   due?: number;
   unpaid?: boolean;
@@ -101,5 +103,5 @@ export function revoltRisk(s: GameState, x: Pact): number {
   // Hired Saxons: 5 at the signing, 10 more every turn they stay (Vortigern's mistake).
   if (x.kind === 'swords') return Math.min(90, 5 + 2 * (s.year - (x.since ?? s.year)));
   const grown = Math.max(0, foeCount(s.provinces[x.province], x.foe) - x.size);
-  return Math.min(90, (isTribe(x.foe, 'VANDALI') ? 15 : 5) + (x.risk ?? 0) + (x.unpaid ? 15 : 0) + 2 * Math.floor(grown / 10));
+  return Math.min(90, (isTribe(x.foe, 'VANDALI') ? 15 : 5) + (x.guard && s.provinces[x.province].mob + s.provinces[x.province].stat >= x.guard ? 0 : x.risk ?? 0) + (x.unpaid ? 15 : 0) + 2 * Math.floor(grown / 10));
 }

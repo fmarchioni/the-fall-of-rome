@@ -21,7 +21,7 @@ export const FORTEZZA: Record<string, Foglio> = {
   'legno-torre-crollo': {"cw":319,"ch":306,"ax":147,"ay":253,"n":26,"dir":[0]},
   'legno-porta-no': {"cw":201,"ch":260,"ax":101,"ay":205,"n":3,"dir":[0]},
   'legno-porta-ne': {"cw":201,"ch":260,"ax":100,"ay":205,"n":3,"dir":[0]},
-  'legno-porta-crollo': {"cw":201,"ch":260,"ax":101,"ay":205,"n":26,"dir":[0]},
+  'legno-porta-crollo': {"cw":218,"ch":266,"ax":109,"ay":211,"n":26,"dir":[0]},
   'ariete-walk': {"cw":208,"ch":149,"ax":104,"ay":117,"n":20,"dir":[0,2,6,8,10,14]},
   'ariete-attack': {"cw":250,"ch":149,"ax":125,"ay":117,"n":30,"dir":[0,2,6,8,10,14]},
   'ariete-idle': {"cw":204,"ch":149,"ax":102,"ay":117,"n":1,"dir":[0,2,6,8,10,14]},

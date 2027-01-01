@@ -64,6 +64,10 @@ export const COLORE_ROMANO = '#c8241c';
 /** Chi riceve i messaggeri: un comandante a cavallo, in porpora. */
 export const COMANDANTE: TipoId = 'heavy_cavalry';
 export const COLORE_COMANDANTE = '#8a2c9c';
+/** I fanti barbari non marciano fino al nemico: gli ultimi passi li fanno di corsa. Armeni e Persiani sono eserciti regolari. */
+export const siLancia = (id: TipoId, popolo: string): boolean => (['clubman', 'axeman', 'shortsword'] as TipoId[]).includes(id) && popolo !== 'armenii' && popolo !== 'persii';
+/** Chi prima della battaglia batte l'arma sullo scudo: tutti i fanti dei popoli nemici. */
+export const batteLoScudo = (id: TipoId): boolean => (['clubman', 'axeman', 'shortsword'] as TipoId[]).includes(id);
 /** Il cavaliere che ogni popolo manda a trattare. */
 export const messaggeroDi = (fazione: string): TipoId => (fazione === 'hunni' ? 'horse_archer' : 'scout');
 

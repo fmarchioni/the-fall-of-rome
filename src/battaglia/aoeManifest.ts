@@ -111,5 +111,7 @@ export const FOGLI: Record<string, Foglio> = {
   'pretorio-greco': {"cw":466,"ch":351,"ax":235,"ay":233,"n":1,"dir":[0]},
   'pretorio-egizio': {"cw":423,"ch":311,"ax":237,"ay":220,"n":1,"dir":[0]},
   'pretorio-orientale': {"cw":496,"ch":332,"ax":246,"ay":208,"n":1,"dir":[0]},
+  'fiamma': {"cw":31,"ch":40,"ax":19,"ay":32,"n":30,"dir":[0]},
+  'freccia-accesa': {"cw":40,"ch":16,"ax":17,"ay":8,"n":15,"dir":[0]},
 };
 export const SUONI: Record<string, number> = {"freccia":4,"pietra":3,"spada":5,"clava":4,"cavallo":3,"morte":5,"crollo":2};
